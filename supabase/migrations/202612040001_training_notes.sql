@@ -27,3 +27,17 @@ set owner_id = excluded.owner_id,
     content = excluded.content;
 
 commit;
+
+-- 실행 결과 확인: owner_id가 nullable uuid인지 확인합니다.
+select column_name, data_type, is_nullable
+from information_schema.columns
+where table_schema = 'public'
+  and table_name = 'training_notes'
+  and column_name = 'owner_id';
+
+-- 실행 결과가 true이면 RLS가 활성화된 상태입니다.
+select c.relrowsecurity as rls_enabled
+from pg_class c
+join pg_namespace n on n.oid = c.relnamespace
+where n.nspname = 'public'
+  and c.relname = 'training_notes';
