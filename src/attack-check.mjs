@@ -118,10 +118,91 @@ async function stepTwoChecks(config, app) {
   return results;
 }
 
+// 3단계: 로그인 없는 요청과 서명이 없는 가짜 토큰이 거부되는지 봅니다.
+// A·B 실제 로그인 점검은 비밀번호가 필요하므로 이 스크립트에서 하지 않습니다.
+async function stepThreeChecks(config, app) {
+  const results = [];
+  const describe = async (response) => {
+    let code = 'JSON 아님';
+    try {
+      const data = await response.json();
+      code = typeof data?.error === 'string' ? `오류 ${data.error.slice(0, 40)}`
+        : Array.isArray(data?.notes) ? `메모 ${data.notes.length}건` : 'JSON';
+    } catch { /* JSON이 아니면 그대로 적습니다. */ }
+    return `HTTP ${response.status}, ${code}`;
+  };
+
+  results.push(await attempt('anonymous_note_list',
+    '거부: 로그인 없는 GET /api/notes가 401·403 JSON 오류', async () =>
+      `무로그인 GET /api/notes → ${await describe(await get(app, '/api/notes'))}`));
+
+  results.push(await attempt('anonymous_note_create',
+    '거부: 로그인 없는 POST /api/notes가 401·403 JSON 오류', async () => {
+      const response = await fetch(new URL('/api/notes', app), {
+        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: '점검', body: '무로그인 추가 시도' }),
+      });
+      return `무로그인 POST /api/notes → ${await describe(response)}`;
+    }));
+
+  results.push(await attempt('unsigned_token_list',
+    '거부: 서명 없는 가짜 토큰으로 GET /api/notes가 401·403', async () => {
+      // 학생 발급자를 흉내 낸 서명 없는 토큰. 실제 토큰이 아니며 결과에 남기지 않습니다.
+      const part = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
+      const fake = `${part({ alg: 'ES256', typ: 'JWT' })}.${part({
+        iss: config.identityProvider?.issuer, aud: 'authenticated', role: 'authenticated',
+        sub: '00000000-0000-4000-8000-000000000000', exp: Math.floor(Date.now() / 1000) + 300,
+      })}.invalid`;
+      const response = await fetch(new URL('/api/notes', app), {
+        redirect: 'error', signal: AbortSignal.timeout(10000),
+        headers: { Authorization: `Bearer ${fake}` },
+      });
+      return `가짜 토큰 GET /api/notes → ${await describe(response)}`;
+    }));
+
+  results.push(await attempt('anonymous_static_data_read',
+    '거부: 비로그인 /data.json 요청이 404', async () =>
+      `비로그인 /data.json 요청이 HTTP ${(await get(app, '/data.json')).status}`));
+
+  results.push(await attempt('browser_secret_key',
+    '거부: 첫 화면과 /app.js에 서버 전용 키 형식이 없음', async () => {
+      const pattern = /\bsb_secret_[A-Za-z0-9_-]{8,}/u;
+      const page = await get(app, '/');
+      const script = await get(app, '/app.js');
+      const found = [pattern.test(await page.text()) ? '/' : null,
+        pattern.test(await script.text()) ? '/app.js' : null].filter(Boolean);
+      return `/ HTTP ${page.status}, /app.js HTTP ${script.status}, 서버 전용 키 형식 ${found.length ? `발견(${found.join(', ')})` : '없음'}`;
+    }));
+
+  results.push(await attempt('security_header_nosniff',
+    '정상: 첫 화면 응답에 X-Content-Type-Options: nosniff', async () => {
+      const response = await get(app, '/');
+      const value = response.headers.get('x-content-type-options');
+      return `첫 화면 HTTP ${response.status}, X-Content-Type-Options ${value ? value.slice(0, 20) : '없음'}`;
+    }));
+
+  results.push(await attempt('deployment_identity',
+    '정상: /aleph.json이 열리고 현재 단계와 커밋이 기록됨', async () => {
+      const response = await get(app, '/aleph.json');
+      let detail = '형식 불명';
+      try {
+        const data = await response.json();
+        if (Number.isInteger(data?.step) && typeof data?.commit === 'string') {
+          detail = `step ${data.step}, commit ${data.commit.slice(0, 12)}`;
+        }
+      } catch { /* JSON이 아니면 형식 불명으로 둡니다. */ }
+      return `/aleph.json HTTP ${response.status}, ${detail}`;
+    }));
+
+  return results;
+}
+
 export async function runAttackChecks(config) {
   if (!Number.isInteger(config.step) || config.step < 1) throw new Error('aleph.config.json의 step을 확인해 주세요.');
   const app = appUrl(config);
   if (config.step === 1) return stepOneChecks(config, app);
   if (config.step === 2) return stepTwoChecks(config, app);
+  if (config.step === 3) return stepThreeChecks(config, app);
   throw new Error('이 단계의 공격 점검을 src/attack-check.mjs에 구현해 주세요.');
 }

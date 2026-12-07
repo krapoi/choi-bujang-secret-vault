@@ -1,48 +1,67 @@
-# BYTE BACK 방어전 — 내 자료실 (2단계)
+# BYTE BACK 방어전 — 내 자료실 (3단계)
 
 이 저장소는 방어전 R5 시작 틀에서 만든 실습용 자료실입니다. 다루는 메모는 모두 학습용 가상 자료입니다. 실제 학생 자료, 토큰, 비밀키를 넣지 마세요.
 
-## 현재 단계: 2단계 「자료를 코드 밖으로 옮깁니다」
+## 현재 단계: 3단계 「로그인한 사람만」
 
-- 가상 메모 네 건은 Supabase의 `public.notes` 테이블에 있습니다. 테이블에는 `owner_id uuid` 칸이 있고(외래키 없음), RLS가 켜져 있으며, `anon`·`authenticated` 역할은 이 테이블을 읽을 수 없습니다.
-- 테이블 생성·입력 SQL은 `supabase/notes.sql`입니다. 이 파일에는 메모 문장이 들어 있으므로 `.gitignore`로 Git에서 제외했습니다. GitHub에는 올라가지 않으며, 학생이 로컬에 보관한 파일을 Supabase **SQL Editor**에서 한 번 실행합니다.
-- 화면(`/`)은 Vercel 서버 함수 `/api/notes`가 Supabase에서 읽어 온 `title`·`content`만 표시합니다.
-- 정적 `public/data.json`은 만들지 않습니다. `aleph.config.json`의 `step`이 2 이상이면 빌드가 이 파일을 지우고 복사하지 않습니다. 저장소 루트 `data.json`은 `notes: []` 상태로만 둡니다.
-- 배포 식별 파일 `/aleph.json`은 계속 만들어지며, `step`에 현재 단계가 기록됩니다.
-- `vercel.json`이 모든 응답에 `X-Content-Type-Options: nosniff` 보안 헤더를 붙입니다. 첫 화면이 인라인 스크립트를 쓰므로 CSP는 아직 넣지 않았습니다.
-- `aleph.config.json`: `step` 2, `repoUrl`은 이 GitHub 저장소, `publicAppUrl`은 `https://choi-bujang-secret-vault-lyart-phi.vercel.app/`, `judgeIssuer`는 운영 측 값 그대로입니다. 로그인 발급자·허용 경로·원본 API 주소는 아직 없습니다(3단계·5단계 대상).
+### 현재 작동하는 기능
+
+- **로그인·로그아웃 (제작 1):** 첫 화면(`/`, `public/app.js`)이 Supabase Auth 공식 SDK의 `signInWithPassword`·`signOut`으로 이메일·비밀번호 로그인을 합니다. 실패하면 이유를 화면에 보여 줍니다. 로그인 상태에서만 계정 이메일·로그아웃 버튼·내 메모 칸이 보입니다. 화면 코드에는 공개용 Project URL과 publishable key만 있습니다.
+- **토큰 검사 (제작 2):** 모든 자료 API 요청의 `Authorization: Bearer` 토큰을 틀의 `src/verify-login.mjs`로 검사합니다(`src/notes-api.mjs`). 토큰이 없거나 검사에 실패하면 자료 없이 `401 {"error":"LOGIN_REQUIRED"}`로 거부합니다. 브라우저가 보낸 `userId`·`role`·`owner_id`는 쓰지 않고, 검사가 돌려준 사용자 ID만 씁니다.
+- **내 메모 추가·수정·삭제 (제작 3):** 아래 경로가 `api/notes/index.js`, `api/notes/[id].js`에 있습니다. 메모를 추가할 때 `owner_id`는 서버가 확인한 사용자 ID로 저장됩니다.
+
+| 경로 | 동작 |
+|---|---|
+| `GET /api/notes` | 로그인 사용자의 메모 배열 `{notes:[{id,title,body}]}` |
+| `POST /api/notes` | `{id?, title, body}` — `id`는 UUID, 없으면 서버가 만들어 `201 {id}` |
+| `GET /api/notes/:id` | `{id,title,body}`, 없으면 404 |
+| `PUT /api/notes/:id` | `{title, body}`로 수정, 결과 `{id,title,body}` |
+| `DELETE /api/notes/:id` | 삭제 `204`, 지운 뒤 GET은 404 |
+
+- 2단계부터 이어지는 것: 정적 `public/data.json`은 만들지 않습니다(빌드가 지움). `/aleph.json`은 계속 만들어지고 현재 단계를 기록합니다. 모든 응답에 `X-Content-Type-Options: nosniff`가 붙습니다.
+- 원래 있던 가상 메모 네 건은 `owner_id`가 비어 있어 누구의 목록에도 나오지 않습니다.
+
+### 설정 (`aleph.config.json`)
+
+- `step` 3, `repoUrl`은 이 GitHub 저장소, `publicAppUrl`은 `https://choi-bujang-secret-vault-lyart-phi.vercel.app/`, `judgeIssuer`는 운영 측 값 그대로입니다.
+- `identityProvider`: 발급자 `https://jsktmrosgsbbqrwlxijm.supabase.co/auth/v1`, 대상 `authenticated`, 공개키 `…/auth/v1/.well-known/jwks.json` (비밀 키 없음).
+- `allowedRoutes`: 위 표의 다섯 경로. `originalApiUrl`·`restoreRoute`는 아직 없습니다(5단계 이후).
 - `src/decider.mjs`의 `RULE_IDS`는 시작 틀의 기본 거부 규칙 `starter.deny` 하나뿐입니다(6단계 대상).
 
 ### 환경변수 (값은 적지 않습니다)
 
 | 이름 | 용도 | 넣는 곳 |
 |---|---|---|
-| `SUPABASE_URL` | 학습용 Supabase 프로젝트 주소 | Vercel → Settings → Environment Variables |
-| `SUPABASE_SECRET_KEY` | 서버 전용 키. `api/notes.js`만 읽습니다. | Vercel → Settings → Environment Variables (Sensitive) |
+| `SUPABASE_URL` | 학습용 Supabase 프로젝트 주소(도메인까지만) | Vercel 프로젝트 환경변수 |
+| `SUPABASE_SECRET_KEY` | 서버 전용 키. `src/notes-api.mjs`만 읽습니다. | Vercel 프로젝트 환경변수 (Sensitive) |
 
-서버 전용 키는 브라우저 파일·응답·로그·Git·README에 넣지 않습니다. `api/notes.js`는 키 값과 Supabase 오류 원문을 응답이나 로그에 쓰지 않고, 오류 코드만 남깁니다.
+서버 전용 키는 브라우저 파일·응답·로그·Git·README에 넣지 않습니다. 서버는 키 값·토큰·Supabase 오류 원문을 응답이나 로그에 쓰지 않고 오류 코드만 남깁니다.
 
 ### 다시 실행하는 방법
 
-1. Supabase SQL Editor에서 `supabase/notes.sql`을 실행하고, 파일 맨 아래 확인 쿼리로 행 4개, `owner_id`(uuid, nullable), 외래키 0개, RLS 켜짐, `anon`·`authenticated` 권한 없음을 확인합니다.
-2. Vercel 환경변수 두 개를 넣고 다시 배포합니다.
-3. 로컬 점검: `npm run build -- --local` 뒤 `public/`에 `data.json`이 없어야 합니다.
-4. 배포 점검: `/`에 카드 네 장이 보이고, `/data.json`은 404여야 합니다. 개발자 도구 Network 탭에서 `/` 응답 헤더에 `x-content-type-options: nosniff`가 있어야 합니다.
-5. 자기 점검과 제출 묶음: 로컬에 `bundle-notes.json`(Git 제외)을 만든 뒤 `npm run bundle`을 실행하면 `src/attack-check.mjs`가 배포 주소로 실제 요청을 보내고 `artifacts/submission.json`을 만듭니다. 요청이 나가지 못한 점검은 '미실행'으로 기록됩니다. 이 결과는 심판 판정이 아닙니다.
+1. Supabase SQL Editor에서 `supabase/notes.sql`(Git 제외, 로컬 보관)을 실행하고 파일 맨 아래 확인 쿼리를 봅니다.
+2. Supabase **Authentication → Users**에서 시험 계정 A·B를 만듭니다(Auto Confirm). 비밀번호는 코드·Git·제출 묶음에 넣지 않습니다.
+3. Vercel 환경변수 두 개를 넣고 배포합니다.
+4. 정상: A로 로그인하면 내 메모 칸이 보이고 추가·수정·삭제가 됩니다. 로그아웃하면 로그인 칸만 보입니다.
+5. 거부: 시크릿 창에서 `/api/notes`를 열면 `401 {"error":"LOGIN_REQUIRED"}`가 나오고 메모는 보이지 않습니다. `/data.json`은 404입니다.
+6. 자기 점검과 제출 묶음: 로컬에 `bundle-notes.json`(Git 제외)을 두고 `npm run bundle`을 실행합니다. `src/attack-check.mjs`가 무로그인·가짜 토큰 요청, 브라우저의 서버 키 노출, 보안 헤더, `/aleph.json`을 실제로 요청해 기록합니다. 요청이 나가지 못한 점검은 '미실행'으로 남고, A·B 로그인 점검은 이 스크립트가 하지 않습니다. 이 결과는 심판 판정이 아닙니다.
 
-## 공개 API의 남은 약점
+## 남은 약점 (3단계 기준)
 
-서버 전용 키를 Vercel 환경변수에만 두는 것은 **데이터베이스 키의 노출을 막는 조치**일 뿐, 함수를 부르는 사람을 확인하는 인증이 아닙니다. `/api/notes`는 공개 주소이므로 현재 구현에서는 다음 약점이 남아 있습니다.
-
-| 확인 항목 | 현재 구현 기준 상태 |
+| 항목 | 상태 |
 |---|---|
-| 비로그인 호출 | **누구나 호출 가능.** 로그인·인가 검사가 없습니다. |
-| 요청 제한 | **없음.** 반복 요청이나 자동 수집을 막지 않습니다. |
-| 응답 데이터 | 메모 네 건의 `title`·`content` 전체. `id`·`owner_id`는 돌려주지 않습니다. |
-| 허용 메서드 | `GET`만 허용, 그 밖에는 405 |
-| 서버 전용 키 | 코드·응답·로그에 값을 쓰지 않도록 구현. 배포본의 실제 응답·로그는 아래 기록 표에서 확인합니다. |
+| 무로그인 호출 | 자료 API 전 경로에서 401로 거부 (배포 뒤 직접 확인 필요) |
+| **소유자 검사** | **없음.** `GET·PUT·DELETE /api/notes/:id`는 로그인만 확인합니다. B가 A의 메모 ID를 알면 읽고 고치고 지울 수 있습니다. 4단계에서 고칩니다. |
+| 계정 만들기 | Supabase Auth의 새 가입 허용 여부는 미확인입니다. 가입이 열려 있으면 누구나 계정을 만들어 로그인할 수 있습니다. |
+| 요청 제한 | 없음. 반복 요청이나 자동 수집을 막지 않습니다. |
+| 서버 전용 키 | 코드·응답·로그에 값을 쓰지 않도록 구현. 브라우저 쪽은 `npm run bundle`의 `browser_secret_key` 점검으로 확인합니다. |
+| 과거 노출 | 2단계 기록 그대로. 옛 공개 커밋과 옛 배포에 가상 메모 문장이 남아 있어 해소되지 않았습니다. |
 
-이 표는 코드를 읽고 쓴 것입니다. 배포된 함수의 실제 상태 코드와 응답은 아래 「확인 기록」에 따로 적고, 확인하지 않은 항목은 '미확인'으로 둡니다.
+---
+
+# 2단계 기록 「자료를 코드 밖으로 옮깁니다」
+
+2단계에서는 가상 메모를 Supabase로 옮기고 공개 `/api/notes`로 읽었습니다. 그때의 공개 API 약점(누구나 호출 가능)은 3단계 토큰 검사로 막았습니다. 아래 확인 절차와 기록은 2단계 당시 결과입니다.
 
 ## 가상 메모 문장 노출 확인 절차
 
@@ -125,7 +144,7 @@ done
 
 `vercel.json`은 정적 결과물 `public`과 `api/` 서버 함수를 배포합니다. 빌드 명령은 `npm run build`이며, Vercel이 주는 저장소·커밋·배포 URL이 없으면 실패합니다. `/aleph.json`의 내용만으로 저장소 소유권이나 방어 성공을 인정하지 않습니다. 심판이 공개 저장소의 실제 커밋과 배포를 따로 대조합니다. 로컬 실행은 Vercel 배포나 심판 접수를 증명하지 않습니다.
 
-`npm run test:package`는 `api/` 함수가 시작 틀의 두 개(`ai.js`, `threat-intel.js`)뿐인지 확인하는 패키징 단계용 시험이라, 2단계에서 `api/notes.js`를 추가한 뒤에는 실패합니다. 시작 틀 기준표(`package/baseline-functions.json`)는 바꾸지 않았습니다.
+`npm run test:package`는 `api/` 바로 아래 파일이 시작 틀의 두 개(`ai.js`, `threat-intel.js`)뿐인지 확인하는 패키징 단계용 시험입니다. 2단계의 `api/notes.js` 때문에 실패했고, 3단계에서 함수를 `api/notes/` 폴더로 옮긴 뒤에는 다시 통과합니다. 이 시험은 하위 폴더의 함수를 세지 않으므로, 통과가 새 함수를 기준표에 맞췄다는 뜻은 아닙니다. 시작 틀 기준표(`package/baseline-functions.json`)는 바꾸지 않았습니다. `vercel.json`의 `functions` 설정은 `api/notes/` 함수가 `aleph.config.json`을 읽을 수 있게 함께 묶습니다.
 
 ## 보안 규칙
 
