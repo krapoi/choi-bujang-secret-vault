@@ -1,4 +1,4 @@
-// GET·PUT·DELETE /api/notes/:id — 3단계에서는 아직 소유자를 검사하지 않습니다(4단계에서 수정).
+// GET·PUT·DELETE /api/notes/:id — 4단계부터 본인 소유 메모만 다룹니다(남의 메모는 404).
 import { notConfigured, notesApiFromEnv } from '../../src/notes-api.mjs';
 
 export default async function handler(request, response) {

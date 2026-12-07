@@ -203,6 +203,8 @@ export async function runAttackChecks(config) {
   const app = appUrl(config);
   if (config.step === 1) return stepOneChecks(config, app);
   if (config.step === 2) return stepTwoChecks(config, app);
-  if (config.step === 3) return stepThreeChecks(config, app);
+  // 4단계: 무로그인·가짜 토큰 거부는 3단계와 같은 점검을 다시 실행합니다.
+  // A·B 사이 소유자 검사는 실제 계정 비밀번호가 필요해 이 스크립트에서 하지 않습니다(README 기록 참고).
+  if (config.step === 3 || config.step === 4) return stepThreeChecks(config, app);
   throw new Error('이 단계의 공격 점검을 src/attack-check.mjs에 구현해 주세요.');
 }

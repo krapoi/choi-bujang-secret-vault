@@ -7,3 +7,6 @@ public/aleph.json
 
 # 2단계: 가상 메모 문장이 든 Supabase 입력 SQL은 Git에 올리지 않습니다.
 supabase/notes.sql
+
+# 4단계: 시험 계정 이메일이 든 소유자 연결 SQL은 Git에 올리지 않습니다.
+supabase/*.local.sql

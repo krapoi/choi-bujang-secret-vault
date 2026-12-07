@@ -1,8 +1,9 @@
-// 3단계 자료 API.
-// - 제작 2: 모든 요청의 Authorization 토큰을 틀의 src/verify-login.mjs로 검사합니다.
+// 자료 API.
+// - 3단계: 모든 요청의 Authorization 토큰을 틀의 src/verify-login.mjs로 검사합니다.
 //   브라우저가 보낸 userId·role·owner_id는 믿지 않고, 검사가 돌려준 userId만 씁니다.
-// - 제작 3: 로그인한 사용자의 메모 추가·조회·수정·삭제.
-//   남은 허점(4단계에서 수정): GET·PUT·DELETE /:id는 아직 소유자를 검사하지 않습니다.
+// - 4단계: 읽기·추가·수정·삭제 모두 검증된 사용자 ID와 DB의 owner_id를 비교합니다.
+//   비교는 쿼리 조건(owner_id = 사용자 ID)으로 넣어 확인과 실행 사이에 틈이 없게 합니다.
+//   남의 메모는 존재 여부를 알리지 않도록 404로, 남의 ID로 소유자를 바꾸려는 요청은 403으로 거부합니다.
 // 서버 전용 키, 토큰, 메모 본문, Supabase 오류 원문은 응답·로그에 넣지 않습니다.
 import { readFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
@@ -34,6 +35,17 @@ function readJson(request) {
   return body;
 }
 
+// 본문에 소유자처럼 보이는 값이 있으면 믿지 않고, 본인 ID가 아니면 거부합니다.
+const OWNER_FIELDS = ['owner_id', 'ownerId', 'userId', 'user_id'];
+function rejectForeignOwner(body, userId) {
+  for (const field of OWNER_FIELDS) {
+    if (Object.hasOwn(body, field)
+        && (typeof body[field] !== 'string' || body[field].toLowerCase() !== userId.toLowerCase())) {
+      throw new HttpError(403, 'OWNER_MISMATCH');
+    }
+  }
+}
+
 function readNoteFields(body) {
   const { title, body: text } = body;
   if (typeof title !== 'string' || !title.trim() || title.length > MAX_TITLE) {
@@ -56,8 +68,9 @@ export function supabaseNotesRepo(supabase) {
       if (error || !Array.isArray(data)) throw failed(error);
       return data;
     },
-    async get(id) {
-      const { data, error } = await supabase.from('notes').select(COLUMNS).eq('id', id).maybeSingle();
+    async get(id, ownerId) {
+      const { data, error } = await supabase.from('notes').select(COLUMNS)
+        .eq('id', id).eq('owner_id', ownerId).maybeSingle();
       if (error) throw failed(error);
       return data;
     },
@@ -67,14 +80,16 @@ export function supabaseNotesRepo(supabase) {
       if (error || !data) throw failed(error);
       return data.id;
     },
-    async update(id, fields) {
-      const { data, error } = await supabase.from('notes').update(fields).eq('id', id)
-        .select(COLUMNS).maybeSingle();
+    // 기존 행의 소유자(조건)와 새 행의 소유자(owner_id 값)가 모두 본인이어야 바뀝니다.
+    async update(id, ownerId, fields) {
+      const { data, error } = await supabase.from('notes').update({ ...fields, owner_id: ownerId })
+        .eq('id', id).eq('owner_id', ownerId).select(COLUMNS).maybeSingle();
       if (error) throw failed(error);
       return data;
     },
-    async remove(id) {
-      const { data, error } = await supabase.from('notes').delete().eq('id', id).select('id');
+    async remove(id, ownerId) {
+      const { data, error } = await supabase.from('notes').delete()
+        .eq('id', id).eq('owner_id', ownerId).select('id');
       if (error || !Array.isArray(data)) throw failed(error);
       return data.length > 0;
     },
@@ -120,7 +135,9 @@ export function createNotesApi({ verifyLogin, repo }) {
       }
       if (request.method === 'POST') {
         const body = readJson(request);
+        rejectForeignOwner(body, user.userId);
         const fields = readNoteFields(body);
+        // owner_id는 언제나 검증된 사용자 ID로 저장합니다.
         const row = { ...fields, owner_id: user.userId };
         if (body.id !== undefined) {
           if (typeof body.id !== 'string' || !UUID.test(body.id)) throw new HttpError(400, 'INVALID_ID');
@@ -134,27 +151,29 @@ export function createNotesApi({ verifyLogin, repo }) {
     });
   }
 
-  // GET·PUT·DELETE /api/notes/:id
+  // GET·PUT·DELETE /api/notes/:id — 본인 소유 행만 대상입니다. 남의 행과 없는 행은 같은 404입니다.
   async function item(request, response, rawId) {
     await run(response, async () => {
-      await requireLogin(request);
+      const user = await requireLogin(request);
       const id = typeof rawId === 'string' && UUID.test(rawId) ? rawId.toLowerCase() : null;
       if (!['GET', 'PUT', 'DELETE'].includes(request.method)) throw notAllowed('GET, PUT, DELETE');
       if (!id) throw new HttpError(404, 'NOTE_NOT_FOUND');
       if (request.method === 'GET') {
-        const row = await repo.get(id);
+        const row = await repo.get(id, user.userId);
         if (!row) throw new HttpError(404, 'NOTE_NOT_FOUND');
         send(response, 200, toNote(row));
         return;
       }
       if (request.method === 'PUT') {
-        const fields = readNoteFields(readJson(request));
-        const row = await repo.update(id, fields);
+        const body = readJson(request);
+        rejectForeignOwner(body, user.userId);
+        const fields = readNoteFields(body);
+        const row = await repo.update(id, user.userId, fields);
         if (!row) throw new HttpError(404, 'NOTE_NOT_FOUND');
         send(response, 200, toNote(row));
         return;
       }
-      if (!(await repo.remove(id))) throw new HttpError(404, 'NOTE_NOT_FOUND');
+      if (!(await repo.remove(id, user.userId))) throw new HttpError(404, 'NOTE_NOT_FOUND');
       send(response, 204);
     });
   }

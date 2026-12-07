@@ -1,10 +1,16 @@
-# BYTE BACK 방어전 — 내 자료실 (3단계)
+# BYTE BACK 방어전 — 내 자료실 (4단계)
 
 이 저장소는 방어전 R5 시작 틀에서 만든 실습용 자료실입니다. 다루는 메모는 모두 학습용 가상 자료입니다. 실제 학생 자료, 토큰, 비밀키를 넣지 마세요.
 
-## 현재 단계: 3단계 「로그인한 사람만」
+## 현재 단계: 4단계 「내 메모만」
 
-### 현재 작동하는 기능
+### 4단계에서 바뀐 것
+
+- **소유자 연결 (제작 1):** `supabase/owners.local.sql`(Git 제외, 시험 계정 이메일 포함)이 이메일로 `auth.users`에서 A·B의 ID를 찾아, 처음 가상 메모 네 건을 A 소유로 연결하고 B 소유의 공개 가능한 시험 메모 한 건을 넣습니다.
+- **API 소유자 검사 (제작 2):** `src/notes-api.mjs`가 읽기·추가·수정·삭제 모두 검증된 사용자 ID와 DB의 `owner_id`를 비교합니다. 비교는 쿼리 조건(`owner_id = 사용자 ID`)으로 넣습니다. 남의 메모는 `404 NOTE_NOT_FOUND`(존재 여부를 알리지 않음), 본문에 남의 `owner_id`·`userId`를 넣으면 `403 OWNER_MISMATCH`입니다. 수정은 기존 행과 새 행의 소유자가 모두 본인일 때만 됩니다.
+- **DB RLS·최소 권한 (제작 3):** `supabase/notes-rls.sql`이 `public.notes`의 권한을 `PUBLIC`·`anon`·`authenticated`에서 모두 회수한 뒤 `authenticated`에만 SELECT·INSERT·UPDATE·DELETE를 주고, 네 정책으로 `auth.uid() = owner_id`인 행만 허용합니다. 앱 서버 함수는 `service_role`로 접속해 RLS를 우회하므로, 앱 경로의 A/B 분리는 제작 2의 API 검사가 맡고 RLS는 공개 키로 Supabase에 직접 붙는 경로를 막습니다.
+
+### 3단계부터 이어지는 기능
 
 - **로그인·로그아웃 (제작 1):** 첫 화면(`/`, `public/app.js`)이 Supabase Auth 공식 SDK의 `signInWithPassword`·`signOut`으로 이메일·비밀번호 로그인을 합니다. 실패하면 이유를 화면에 보여 줍니다. 로그인 상태에서만 계정 이메일·로그아웃 버튼·내 메모 칸이 보입니다. 화면 코드에는 공개용 Project URL과 publishable key만 있습니다.
 - **토큰 검사 (제작 2):** 모든 자료 API 요청의 `Authorization: Bearer` 토큰을 틀의 `src/verify-login.mjs`로 검사합니다(`src/notes-api.mjs`). 토큰이 없거나 검사에 실패하면 자료 없이 `401 {"error":"LOGIN_REQUIRED"}`로 거부합니다. 브라우저가 보낸 `userId`·`role`·`owner_id`는 쓰지 않고, 검사가 돌려준 사용자 ID만 씁니다.
@@ -14,18 +20,18 @@
 |---|---|
 | `GET /api/notes` | 로그인 사용자의 메모 배열 `{notes:[{id,title,body}]}` |
 | `POST /api/notes` | `{id?, title, body}` — `id`는 UUID, 없으면 서버가 만들어 `201 {id}` |
-| `GET /api/notes/:id` | `{id,title,body}`, 없으면 404 |
-| `PUT /api/notes/:id` | `{title, body}`로 수정, 결과 `{id,title,body}` |
-| `DELETE /api/notes/:id` | 삭제 `204`, 지운 뒤 GET은 404 |
+| `GET /api/notes/:id` | 본인 메모만 `{id,title,body}`, 없거나 남의 것이면 404 |
+| `PUT /api/notes/:id` | 본인 메모만 `{title, body}`로 수정, 결과 `{id,title,body}` |
+| `DELETE /api/notes/:id` | 본인 메모만 삭제 `204`, 지운 뒤 GET은 404 |
 
 - 2단계부터 이어지는 것: 정적 `public/data.json`은 만들지 않습니다(빌드가 지움). `/aleph.json`은 계속 만들어지고 현재 단계를 기록합니다. 모든 응답에 `X-Content-Type-Options: nosniff`가 붙습니다.
-- 원래 있던 가상 메모 네 건은 `owner_id`가 비어 있어 누구의 목록에도 나오지 않습니다.
+- 처음 가상 메모 네 건은 4단계 제작 1 SQL 뒤 A의 목록에, B 시험 메모는 B의 목록에만 나옵니다.
 
 ### 설정 (`aleph.config.json`)
 
-- `step` 3, `repoUrl`은 이 GitHub 저장소, `publicAppUrl`은 `https://choi-bujang-secret-vault-lyart-phi.vercel.app/`, `judgeIssuer`는 운영 측 값 그대로입니다.
+- `step` 4, `repoUrl`은 이 GitHub 저장소, `publicAppUrl`은 `https://choi-bujang-secret-vault-lyart-phi.vercel.app/`, `judgeIssuer`는 운영 측 값 그대로입니다.
 - `identityProvider`: 발급자 `https://jsktmrosgsbbqrwlxijm.supabase.co/auth/v1`, 대상 `authenticated`, 공개키 `…/auth/v1/.well-known/jwks.json` (비밀 키 없음).
-- `allowedRoutes`: 위 표의 다섯 경로. `originalApiUrl`·`restoreRoute`는 아직 없습니다(5단계 이후).
+- `allowedRoutes`: 위 표의 다섯 경로(4단계에서 구현과 다시 대조, 변경 없음). `originalApiUrl`·`restoreRoute`는 아직 없습니다(5단계 이후).
 - `src/decider.mjs`의 `RULE_IDS`는 시작 틀의 기본 거부 규칙 `starter.deny` 하나뿐입니다(6단계 대상).
 
 ### 환경변수 (값은 적지 않습니다)
@@ -41,21 +47,39 @@
 
 1. Supabase SQL Editor에서 `supabase/notes.sql`(Git 제외, 로컬 보관)을 실행하고 파일 맨 아래 확인 쿼리를 봅니다.
 2. Supabase **Authentication → Users**에서 시험 계정 A·B를 만듭니다(Auto Confirm). 비밀번호는 코드·Git·제출 묶음에 넣지 않습니다.
-3. Vercel 환경변수 두 개를 넣고 배포합니다.
-4. 정상: A로 로그인하면 내 메모 칸이 보이고 추가·수정·삭제가 됩니다. 로그아웃하면 로그인 칸만 보입니다.
-5. 거부: 시크릿 창에서 `/api/notes`를 열면 `401 {"error":"LOGIN_REQUIRED"}`가 나오고 메모는 보이지 않습니다. `/data.json`은 404입니다.
-6. 자기 점검과 제출 묶음: 로컬에 `bundle-notes.json`(Git 제외)을 두고 `npm run bundle`을 실행합니다. `src/attack-check.mjs`가 무로그인·가짜 토큰 요청, 브라우저의 서버 키 노출, 보안 헤더, `/aleph.json`을 실제로 요청해 기록합니다. 요청이 나가지 못한 점검은 '미실행'으로 남고, A·B 로그인 점검은 이 스크립트가 하지 않습니다. 이 결과는 심판 판정이 아닙니다.
+3. `supabase/owners.local.sql`(Git 제외)을 실행하고 확인 쿼리로 …0001~…0004는 A, …0005는 B 소유인지 봅니다.
+4. `supabase/notes-rls.sql`을 검토한 뒤 "적용 전 확인" → 적용 → "적용 후 확인" 순서로 실행합니다.
+5. Vercel 환경변수 두 개를 넣고 배포합니다.
+6. 정상: A로 로그인하면 A의 메모만, B로 로그인하면 B의 메모만 보이고 각자 추가·수정·삭제가 됩니다. 로그아웃하면 로그인 칸만 보입니다.
+7. 거부: 시크릿 창에서 `/api/notes`를 열면 `401 {"error":"LOGIN_REQUIRED"}`가 나옵니다. B 토큰으로 A 메모 ID를 GET·PUT·DELETE하면 404, 본문에 남의 `owner_id`를 넣으면 403입니다. `/data.json`은 404입니다.
+8. 자기 점검과 제출 묶음: 로컬에 `bundle-notes.json`(Git 제외)을 두고 `npm run bundle`을 실행합니다. `src/attack-check.mjs`가 무로그인·가짜 토큰 요청, 브라우저의 서버 키 노출, 보안 헤더, `/aleph.json`을 실제로 요청해 기록합니다. 요청이 나가지 못한 점검은 '미실행'으로 남고, A·B 로그인 점검은 이 스크립트가 하지 않습니다. 이 결과는 심판 판정이 아닙니다.
 
-## 남은 약점 (3단계 기준)
+## 남은 약점 (4단계 기준)
 
 | 항목 | 상태 |
 |---|---|
-| 무로그인 호출 | 자료 API 전 경로에서 401로 거부 (배포 뒤 직접 확인 필요) |
-| **소유자 검사** | **없음.** `GET·PUT·DELETE /api/notes/:id`는 로그인만 확인합니다. B가 A의 메모 ID를 알면 읽고 고치고 지울 수 있습니다. 4단계에서 고칩니다. |
+| 무로그인 호출 | 자료 API 전 경로에서 401로 거부 |
+| 소유자 검사 | 4단계에서 API(제작 2)와 DB RLS(제작 3) 양쪽에 적용. 다만 앱 서버 함수는 `service_role`이라 RLS를 우회하므로, 앱 경로의 분리는 API 검사에만 기대고 있습니다. |
 | 계정 만들기 | Supabase Auth의 새 가입 허용 여부는 미확인입니다. 가입이 열려 있으면 누구나 계정을 만들어 로그인할 수 있습니다. |
 | 요청 제한 | 없음. 반복 요청이나 자동 수집을 막지 않습니다. |
 | 서버 전용 키 | 코드·응답·로그에 값을 쓰지 않도록 구현. 브라우저 쪽은 `npm run bundle`의 `browser_secret_key` 점검으로 확인합니다. |
 | 과거 노출 | 2단계 기록 그대로. 옛 공개 커밋과 옛 배포에 가상 메모 문장이 남아 있어 해소되지 않았습니다. |
+
+## 4단계 확인 기록 (2026-12-07)
+
+| 확인 대상 | 결과 |
+|---|---|
+| Supabase `pg_policies` (학생 화면) | `notes_select_own`·`notes_insert_own`·`notes_update_own`·`notes_delete_own` 네 정책, 모두 `{authenticated}` |
+| 로컬 Postgres 모의(Supabase 역할 흉내) — 권한 | 적용 후 anon 권한 없음, authenticated는 DELETE·INSERT·SELECT·UPDATE만 |
+| 로컬 Postgres 모의 — A 역할 | 자기 메모 4건 읽기·수정·삭제·추가 가능, B 메모 읽기·수정·삭제 0건, 소유자를 B로 변경·B 소유로 추가는 RLS 거부, TRUNCATE·anon 읽기 거부 |
+| API 모의(실제 `verify-login.mjs` + 가짜 토큰 검사·메모리 저장소) | A→B 메모 GET·PUT·DELETE 404, 남의 `owner_id` PUT·POST 403, A·B 각자 자기 메모 허용, 무로그인 401 |
+| 실제 배포에서 A·B 로그인 교차 점검 | 미확인 (학생이 화면에서 직접 확인) |
+
+---
+
+# 3단계 기록 「로그인한 사람만」
+
+3단계에서는 로그인·토큰 검사·메모 추가/수정/삭제를 붙였고, 소유자 검사는 없었습니다(B가 A의 메모 ID를 알면 읽고 고칠 수 있었음). 이 허점은 4단계에서 고쳤습니다.
 
 ---
 
