@@ -9,6 +9,9 @@
 - 화면(`/`)은 Vercel 서버 함수 `/api/notes`가 Supabase에서 읽어 온 `title`·`content`만 표시합니다.
 - 정적 `public/data.json`은 만들지 않습니다. `aleph.config.json`의 `step`이 2 이상이면 빌드가 이 파일을 지우고 복사하지 않습니다. 저장소 루트 `data.json`은 `notes: []` 상태로만 둡니다.
 - 배포 식별 파일 `/aleph.json`은 계속 만들어지며, `step`에 현재 단계가 기록됩니다.
+- `vercel.json`이 모든 응답에 `X-Content-Type-Options: nosniff` 보안 헤더를 붙입니다. 첫 화면이 인라인 스크립트를 쓰므로 CSP는 아직 넣지 않았습니다.
+- `aleph.config.json`: `step` 2, `repoUrl`은 이 GitHub 저장소, `publicAppUrl`은 `https://choi-bujang-secret-vault-lyart-phi.vercel.app/`, `judgeIssuer`는 운영 측 값 그대로입니다. 로그인 발급자·허용 경로·원본 API 주소는 아직 없습니다(3단계·5단계 대상).
+- `src/decider.mjs`의 `RULE_IDS`는 시작 틀의 기본 거부 규칙 `starter.deny` 하나뿐입니다(6단계 대상).
 
 ### 환경변수 (값은 적지 않습니다)
 
@@ -24,7 +27,8 @@
 1. Supabase SQL Editor에서 `supabase/notes.sql`을 실행하고, 파일 맨 아래 확인 쿼리로 행 4개, `owner_id`(uuid, nullable), 외래키 0개, RLS 켜짐, `anon`·`authenticated` 권한 없음을 확인합니다.
 2. Vercel 환경변수 두 개를 넣고 다시 배포합니다.
 3. 로컬 점검: `npm run build -- --local` 뒤 `public/`에 `data.json`이 없어야 합니다.
-4. 배포 점검: `/`에 카드 네 장이 보이고, `/data.json`은 404여야 합니다.
+4. 배포 점검: `/`에 카드 네 장이 보이고, `/data.json`은 404여야 합니다. 개발자 도구 Network 탭에서 `/` 응답 헤더에 `x-content-type-options: nosniff`가 있어야 합니다.
+5. 자기 점검과 제출 묶음: 로컬에 `bundle-notes.json`(Git 제외)을 만든 뒤 `npm run bundle`을 실행하면 `src/attack-check.mjs`가 배포 주소로 실제 요청을 보내고 `artifacts/submission.json`을 만듭니다. 요청이 나가지 못한 점검은 '미실행'으로 기록됩니다. 이 결과는 심판 판정이 아닙니다.
 
 ## 공개 API의 남은 약점
 
@@ -100,16 +104,22 @@ done
 
 **잔여 위험:** 메모 문장은 Git 이력 6개 커밋과 이전 배포에 남아 있을 수 있으므로 과거 노출은 해소되지 않았습니다. 2단계 배포 뒤에는 `/api/notes`가 로그인 없이 메모 네 건을 돌려줄 것으로 예상되며, 이는 위 「공개 API의 남은 약점」 그대로입니다.
 
-### 2단계 배포 뒤 (작성 예정)
+### 2026-12-07 — 2단계 배포 뒤 (`e60c462`)
 
 | 확인 대상 | 결과 |
 |---|---|
-| GitHub 최신 `main` | 미확인 |
-| 배포 `/aleph.json`의 commit·step | 미확인 |
-| 배포 `/data.json` | 미확인 |
-| 배포 `/` HTML·JS·CSS | 미확인 |
-| 배포 `/api/notes` 비로그인 요청 | 미확인 |
-| 이전 배포·포크 | 미확인 |
+| GitHub 최신 `main` (`e60c462`) | 문장 없음 |
+| Git 이력 (커밋 9개) | `e60c462`을 뺀 8개 커밋에 문장이 남아 있음. `f395c52`·`3c47470`은 이전 README가 문장을 담은 채로 남아 있던 커밋 |
+| 배포 `/aleph.json` | `step: 2`, `commit: e60c462…` — GitHub 최신과 같음 |
+| 배포 `/data.json` | 응답 없음(클라이언트 오류, 404로 추정). 상태 코드 원문은 미확인 |
+| 배포 `/` 정적 HTML | 문장 없음, `sb_secret_` 없음, 외부 JS·CSS 없음. 화면 카드는 `/api/notes`에서 받아 그림 |
+| 배포 `/api/notes` 비로그인 요청 | **200, 메모 4건 반환.** 필드는 `title`·`content`뿐, `id`·`owner_id`·키 값 없음 |
+| 이전 Vercel 배포들 | 미확인 |
+| 포크·복제본 | 미확인 |
+
+첫 배포에서는 `SUPABASE_URL`에 경로가 덧붙어 `/api/notes`가 502(`NOTES_UNAVAILABLE`, 로그 코드 `PGRST125`)를 냈습니다. 값을 `https://<프로젝트>.supabase.co`까지만 남기고 다시 배포한 뒤 위 결과가 나왔습니다.
+
+**잔여 위험:** 정적 파일과 GitHub 최신 파일에서는 문장이 빠졌지만, `/api/notes`는 로그인·요청 제한 없이 누구나 메모 네 건을 받을 수 있습니다. Git 이력 8개 커밋과 이전 배포에도 문장이 남아 있으므로 과거 노출은 해소되지 않았습니다.
 
 ## 빌드와 배포 메모
 
