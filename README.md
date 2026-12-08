@@ -62,6 +62,18 @@
 7. 거부: 시크릿 창에서 `/api/notes`를 열면 `401 {"error":"LOGIN_REQUIRED"}`가 나옵니다. B 토큰으로 A 메모 ID를 GET·PUT·DELETE하면 404, 본문에 남의 `owner_id`를 넣으면 403입니다. `/data.json`은 404입니다. 공개 키만 붙여 `originalApiUrl`을 직접 GET하면 401·403(권한 없음)이어야 합니다.
 8. 자기 점검과 제출 묶음: 로컬에 `bundle-notes.json`(Git 제외)을 두고 `npm run bundle`을 실행합니다. `src/attack-check.mjs`가 무로그인·가짜 토큰 요청, 브라우저의 서버 키 노출, 보안 헤더, `/aleph.json`, 그리고 5단계의 공개 키 원본 직접 요청(`origin_direct_anon`, 공개 키는 실행하는 사람이 `SUPABASE_PUBLISHABLE_KEY` 환경변수로 넣고 결과에 남기지 않음. 없으면 미실행)을 실제로 요청해 기록합니다. 요청이 나가지 못한 점검은 '미실행'으로 남고, A·B 로그인 점검은 이 스크립트가 하지 않습니다. 이 결과는 심판 판정이 아닙니다.
 
+## 보너스 xdr-01 「무차별 로그인 공격을 잡아 냅니다」
+
+| 파일 | 역할 |
+|---|---|
+| `xdr/brute-force/read-alerts.mjs` | 확인용 경보 읽기. 시각·출발 주소·계정·규칙 수준·설명만 뽑고 비밀값 모양은 가림 (`node xdr/brute-force/read-alerts.mjs`) |
+| `xdr/brute-force/patterns.json` | MITRE ATT&CK T1110 근거 패턴 두 개: 같은 주소의 짧은 시간 로그인 실패 연속(T1110.001), 여러 계정에 같은 비밀번호 대입(T1110.003) |
+| `xdr/brute-force/decide.mjs` | 심판용 판단 모듈. `import`·파일 입출력·외부 요청 없음. 패턴을 맨 위 상수로 옮겨 두고 확신도 0.85 이상 block, 0.5 이상 alert, 그 아래 record |
+| `xdr/brute-force/respond.mjs` | block 후보만 출발 주소별 거부 규칙(만료 1시간·근거 경보 번호)으로 `block-rules.json`에 쓰고, block·alert를 `xdr/alerts.log`에 한 줄씩 쌓음. 정상 이벤트에 나온 주소는 규칙에서 뺌 (`node xdr/brute-force/respond.mjs`) |
+
+- 실행: `npm run xdr:run -- brute-force` → `xdr/brute-force/result.json`. 결과는 자기 점검이며 심판 판정이 아닙니다(심판은 격리 환경에서 `decide.mjs`를 다시 실행).
+- 판정기 연결의 한계: `docs/DECIDER_REQUEST.md`의 요청 18개 항목에는 출발 주소가 없어, 계약에 없는 값을 만들지 않는 규칙에 따라 `src/decider.mjs`에는 꽂지 않았습니다. `respond.mjs`의 `isBlocked(srcip)`는 주소를 아는 쪽에서 쓸 수 있습니다. 판정기의 기존 규칙(`starter.deny`)은 그대로입니다.
+
 ## 남은 약점 (5단계 기준)
 
 | 항목 | 상태 |

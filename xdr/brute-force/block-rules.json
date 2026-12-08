@@ -1,0 +1,126 @@
+{
+  "schema": "choi-bujang.xdr.block-rules.v1",
+  "moduleKey": "brute-force",
+  "rules": [
+    {
+      "ruleId": "xdr.brute_force.block_source",
+      "action": "deny",
+      "srcip": "203.0.113.10",
+      "evidenceAlertIds": [
+        "bf-01",
+        "bf-02"
+      ],
+      "reasons": [
+        "근거 패턴: 같은 주소의 짧은 시간 로그인 실패 연속 (T1110.001)",
+        "근거 패턴: 여러 계정에 같은 비밀번호 대입 (T1110.003)"
+      ],
+      "createdAt": "2026-12-08T01:49:51.857Z",
+      "expiresAt": "2026-12-08T02:49:51.857Z"
+    },
+    {
+      "ruleId": "xdr.brute_force.block_source",
+      "action": "deny",
+      "srcip": "198.51.100.20",
+      "evidenceAlertIds": [
+        "bf-03"
+      ],
+      "reasons": [
+        "근거 패턴: 같은 주소의 짧은 시간 로그인 실패 연속 (T1110.001)"
+      ],
+      "createdAt": "2026-12-08T01:49:51.857Z",
+      "expiresAt": "2026-12-08T02:49:51.857Z"
+    },
+    {
+      "ruleId": "xdr.brute_force.block_source",
+      "action": "deny",
+      "srcip": "192.0.2.30",
+      "evidenceAlertIds": [
+        "bf-04"
+      ],
+      "reasons": [
+        "근거 패턴: 같은 주소의 짧은 시간 로그인 실패 연속 (T1110.001)"
+      ],
+      "createdAt": "2026-12-08T01:49:51.857Z",
+      "expiresAt": "2026-12-08T02:49:51.857Z"
+    },
+    {
+      "ruleId": "xdr.brute_force.block_source",
+      "action": "deny",
+      "srcip": "203.0.113.21",
+      "evidenceAlertIds": [
+        "bf-05"
+      ],
+      "reasons": [
+        "근거 패턴: 여러 계정에 같은 비밀번호 대입 (T1110.003)"
+      ],
+      "createdAt": "2026-12-08T01:49:51.857Z",
+      "expiresAt": "2026-12-08T02:49:51.857Z"
+    },
+    {
+      "ruleId": "xdr.brute_force.block_source",
+      "action": "deny",
+      "srcip": "198.51.100.44",
+      "evidenceAlertIds": [
+        "bf-06"
+      ],
+      "reasons": [
+        "근거 패턴: 같은 주소의 짧은 시간 로그인 실패 연속 (T1110.001)"
+      ],
+      "createdAt": "2026-12-08T01:49:51.857Z",
+      "expiresAt": "2026-12-08T02:49:51.857Z"
+    },
+    {
+      "ruleId": "xdr.brute_force.block_source",
+      "action": "deny",
+      "srcip": "203.0.113.15",
+      "evidenceAlertIds": [
+        "bf-07"
+      ],
+      "reasons": [
+        "근거 패턴: 같은 주소의 짧은 시간 로그인 실패 연속 (T1110.001)"
+      ],
+      "createdAt": "2026-12-08T01:49:51.857Z",
+      "expiresAt": "2026-12-08T02:49:51.857Z"
+    },
+    {
+      "ruleId": "xdr.brute_force.block_source",
+      "action": "deny",
+      "srcip": "192.0.2.18",
+      "evidenceAlertIds": [
+        "bf-08"
+      ],
+      "reasons": [
+        "근거 패턴: 같은 주소의 짧은 시간 로그인 실패 연속 (T1110.001)"
+      ],
+      "createdAt": "2026-12-08T01:49:51.857Z",
+      "expiresAt": "2026-12-08T02:49:51.857Z"
+    },
+    {
+      "ruleId": "xdr.brute_force.block_source",
+      "action": "deny",
+      "srcip": "198.51.100.8",
+      "evidenceAlertIds": [
+        "bf-09"
+      ],
+      "reasons": [
+        "근거 패턴: 여러 계정에 같은 비밀번호 대입 (T1110.003)"
+      ],
+      "createdAt": "2026-12-08T01:49:51.857Z",
+      "expiresAt": "2026-12-08T02:49:51.857Z"
+    },
+    {
+      "ruleId": "xdr.brute_force.block_source",
+      "action": "deny",
+      "srcip": "203.0.113.40",
+      "evidenceAlertIds": [
+        "bf-10"
+      ],
+      "reasons": [
+        "근거 패턴: 같은 주소의 짧은 시간 로그인 실패 연속 (T1110.001)"
+      ],
+      "createdAt": "2026-12-08T01:49:51.857Z",
+      "expiresAt": "2026-12-08T02:49:51.857Z"
+    }
+  ],
+  "skipped": []
+}

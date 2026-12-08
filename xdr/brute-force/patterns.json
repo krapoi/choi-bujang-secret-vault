@@ -1,0 +1,28 @@
+{
+  "schema": "choi-bujang.xdr.patterns.v1",
+  "moduleKey": "brute-force",
+  "technique": {
+    "id": "T1110",
+    "name": "Brute Force (무차별 대입)",
+    "source": "https://attack.mitre.org/techniques/T1110/"
+  },
+  "patterns": [
+    {
+      "id": "bf.password-guessing",
+      "name": "같은 주소의 짧은 시간 로그인 실패 연속",
+      "subTechnique": "T1110.001 Password Guessing",
+      "find": "rule.mitre에 T1110이 있고, 같은 data.srcip에서 짧은 시간(분 단위) 안에 로그인 실패가 연속으로 쌓였다(data.count, rule.description). 실패 뒤 성공이 없으면 더 뚜렷하다.",
+      "fields": ["timestamp", "data.srcip", "data.srcuser", "data.count", "rule.level", "rule.description", "rule.mitre"],
+      "evidence": "MITRE ATT&CK T1110.001: 살아 있는 로그인에 비밀번호를 반복해 추측하는 기법이며, T1110 탐지 전략 DET0463이 짧은 간격의 반복 인증 실패를 신호로 든다."
+    },
+    {
+      "id": "bf.password-spraying",
+      "name": "여러 계정에 같은 비밀번호 대입",
+      "subTechnique": "T1110.003 Password Spraying",
+      "find": "rule.mitre에 T1110이 있고, 같은 data.srcip가 여러 계정(data.accounts 목록 또는 rule.description의 여러 계정·계정 N개)에 같은 비밀번호로 로그인 실패를 넣었다. 계정마다 실패 수는 적을 수 있다.",
+      "fields": ["timestamp", "data.srcip", "data.accounts", "data.count", "rule.level", "rule.description", "rule.mitre"],
+      "evidence": "MITRE ATT&CK T1110.003: 흔한 비밀번호 하나를 많은 계정에 시도해 계정별 실패를 적게 보이게 하는 기법이며, DET0463이 짧은 간격으로 여러 사용자에 퍼진 시도를 신호로 든다."
+    }
+  ],
+  "notIncluded": "T1110.002(오프라인 해시 크래킹)와 T1110.004(유출 계정 정보 대입)는 이 경보에 해시·유출 여부 같은 근거 칸이 없어 넣지 않았다."
+}
