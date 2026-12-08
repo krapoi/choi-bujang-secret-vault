@@ -1,36 +1,49 @@
-// 3단계 화면: Supabase Auth 공식 SDK로 로그인하고, 받은 세션 토큰으로 자료 API를 부릅니다.
-// Project URL과 publishable key는 공개용 값이라 화면 코드에 둡니다.
-// 서버 전용 키(sb_secret_…)는 절대 이 파일에 넣지 않습니다.
-// 비밀번호와 토큰은 콘솔·화면에 출력하지 않습니다.
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/+esm';
-
-const SUPABASE_URL = 'https://jsktmrosgsbbqrwlxijm.supabase.co';
-const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_hoHuM6bt-xyNSPXWFR1BAQ_Uh-G3cLI';
-
-const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+// 화면 코드: Supabase SDK도 Supabase 키도 두지 않습니다.
+// 로그인·로그아웃·자료는 모두 같은 출처의 서버 함수(/api/auth/*, /api/notes)로만 부릅니다.
+// 로그인 토큰은 서버가 HttpOnly 쿠키에 두므로 이 스크립트는 토큰을 볼 수도 저장할 수도 없습니다.
+// 비밀번호는 로그인 요청 본문에만 담고 콘솔·화면에 출력하지 않습니다.
 const $ = (id) => document.getElementById(id);
 
-// Supabase가 돌려준 로그인 실패 이유를 알아보기 쉬운 말로 바꿉니다.
-function loginErrorText(error) {
-  const message = error?.message ?? '';
-  if (/invalid login credentials/iu.test(message)) return '이메일 또는 비밀번호가 맞지 않습니다.';
-  if (/email not confirmed/iu.test(message)) return '이메일 확인이 끝나지 않은 계정입니다.';
-  if (/rate limit|too many/iu.test(message)) return '시도가 너무 많습니다. 잠시 뒤 다시 시도하세요.';
-  if (/fetch|network/iu.test(message)) return '로그인 서버에 연결하지 못했습니다.';
-  return `로그인 실패: ${message || '알 수 없는 이유'}`;
+// 서버 함수가 돌려준 오류 코드를 알아보기 쉬운 말로 바꿉니다.
+function loginErrorText(code, status) {
+  if (code === 'INVALID_CREDENTIALS') return '이메일 또는 비밀번호가 맞지 않습니다.';
+  if (code === 'EMAIL_NOT_CONFIRMED') return '이메일 확인이 끝나지 않은 계정입니다.';
+  if (code === 'TOO_MANY_ATTEMPTS') return '시도가 너무 많습니다. 잠시 뒤 다시 시도하세요.';
+  if (code === 'INVALID_LOGIN_INPUT') return '이메일과 비밀번호를 모두 입력하세요.';
+  if (code === 'AUTH_UNAVAILABLE' || status === 0) return '로그인 서버에 연결하지 못했습니다.';
+  return `로그인 실패 (HTTP ${status}${code ? `, ${code}` : ''})`;
 }
 
-// ---------- 제작 1: 로그인·로그아웃 ----------
-let currentSession = null;
+// 같은 출처 서버 함수 호출. 쿠키는 브라우저가 자동으로 붙입니다.
+async function call(path, options = {}) {
+  let response;
+  try {
+    response = await fetch(path, {
+      ...options,
+      cache: 'no-store',
+      credentials: 'same-origin',
+      headers: options.body ? { 'Content-Type': 'application/json' } : {},
+    });
+  } catch {
+    return { ok: false, status: 0, data: null };
+  }
+  let data = null;
+  if (response.status !== 204) {
+    try { data = await response.json(); } catch { data = null; }
+  }
+  return { ok: response.ok, status: response.status, data };
+}
 
-function renderSession(session) {
-  currentSession = session;
-  const loggedIn = Boolean(session?.access_token);
+// ---------- 로그인·로그아웃 ----------
+let loggedIn = false;
+
+function renderSession(email) {
+  loggedIn = typeof email === 'string';
   $('login-panel').hidden = loggedIn;
   $('session-panel').hidden = !loggedIn;
   $('notes-panel').hidden = !loggedIn;
   $('logged-out-note').hidden = loggedIn;
-  $('session-email').textContent = loggedIn ? (session.user?.email ?? '알 수 없는 사용자') : '';
+  $('session-email').textContent = loggedIn ? (email || '로그인한 사용자') : '';
   if (loggedIn) {
     loadNotes();
   } else {
@@ -43,48 +56,42 @@ $('login-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   $('login-error').textContent = '';
   $('login-button').disabled = true;
-  const { error } = await supabase.auth.signInWithPassword({
-    email: $('login-email').value.trim(),
-    password: $('login-password').value,
+  const result = await call('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ email: $('login-email').value.trim(), password: $('login-password').value }),
   });
   $('login-button').disabled = false;
   $('login-password').value = '';
-  if (error) $('login-error').textContent = loginErrorText(error);
+  if (result.ok) {
+    renderSession(result.data?.email ?? '');
+  } else {
+    $('login-error').textContent = loginErrorText(result.data?.error, result.status);
+  }
 });
 
 $('logout-button').addEventListener('click', async () => {
   $('logout-error').textContent = '';
-  const { error } = await supabase.auth.signOut();
-  if (error) $('logout-error').textContent = `로그아웃 실패: ${error.message}`;
+  const result = await call('/api/auth/logout', { method: 'POST' });
+  if (result.ok) {
+    renderSession(null);
+  } else {
+    $('logout-error').textContent = `로그아웃 실패 (HTTP ${result.status})`;
+  }
 });
 
-supabase.auth.onAuthStateChange((event, session) => {
-  // 토큰만 새로 받은 경우에는 세션만 바꾸고 목록을 다시 부르지 않습니다.
-  if (event === 'TOKEN_REFRESHED') { currentSession = session; return; }
-  // 콜백 안에서 다른 Supabase 호출을 기다리지 않도록 다음 차례로 미룹니다.
-  setTimeout(() => renderSession(session), 0);
-});
-
-// ---------- 제작 3: 내 메모 추가·수정·삭제 ----------
+// ---------- 내 메모 추가·수정·삭제 ----------
 async function api(path, options = {}) {
-  const token = currentSession?.access_token;
-  const response = await fetch(path, {
-    ...options,
-    cache: 'no-store',
-    headers: {
-      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-  });
-  let data = null;
-  if (response.status !== 204) {
-    try { data = await response.json(); } catch { data = null; }
+  const result = await call(path, options);
+  if (result.status === 401) {
+    // 세션이 끝났으면 로그인 화면으로 돌아갑니다.
+    renderSession(null);
+    throw new Error('로그인이 필요합니다.');
   }
-  if (!response.ok) {
-    const code = typeof data?.error === 'string' ? data.error : '';
-    throw new Error(`요청 실패 (HTTP ${response.status}${code ? `, ${code}` : ''})`);
+  if (!result.ok) {
+    const code = typeof result.data?.error === 'string' ? result.data.error : '';
+    throw new Error(`요청 실패 (HTTP ${result.status}${code ? `, ${code}` : ''})`);
   }
-  return data;
+  return result.data;
 }
 
 function resetEditor() {
@@ -176,4 +183,7 @@ $('note-form').addEventListener('submit', async (event) => {
 });
 
 $('note-cancel').addEventListener('click', resetEditor);
-// 처음 열 때는 onAuthStateChange의 INITIAL_SESSION 이벤트가 저장된 세션으로 화면을 그립니다.
+
+// 처음 열 때 쿠키의 로그인 상태를 서버에 물어 화면을 그립니다.
+const initial = await call('/api/auth/session');
+renderSession(initial.ok ? (initial.data?.email ?? '') : null);

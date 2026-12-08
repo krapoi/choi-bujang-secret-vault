@@ -166,13 +166,17 @@ async function stepThreeChecks(config, app) {
       `비로그인 /data.json 요청이 HTTP ${(await get(app, '/data.json')).status}`));
 
   results.push(await attempt('browser_secret_key',
-    '거부: 첫 화면과 /app.js에 서버 전용 키 형식이 없음', async () => {
-      const pattern = /\bsb_secret_[A-Za-z0-9_-]{8,}/u;
-      const page = await get(app, '/');
-      const script = await get(app, '/app.js');
-      const found = [pattern.test(await page.text()) ? '/' : null,
-        pattern.test(await script.text()) ? '/app.js' : null].filter(Boolean);
-      return `/ HTTP ${page.status}, /app.js HTTP ${script.status}, 서버 전용 키 형식 ${found.length ? `발견(${found.join(', ')})` : '없음'}`;
+    '거부: 첫 화면과 /app.js에 서버 전용 키 형식이 없음 (5단계부터 공개 키도 없음)', async () => {
+      const secret = /\bsb_secret_[A-Za-z0-9_-]{8,}/u;
+      const publicKey = /\bsb_publishable_[A-Za-z0-9_-]{8,}|\beyJ[A-Za-z0-9_-]{10,}\.eyJ/u;
+      const page = await (await get(app, '/')).text();
+      const script = await (await get(app, '/app.js')).text();
+      const where = (pattern) => [pattern.test(page) ? '/' : null, pattern.test(script) ? '/app.js' : null]
+        .filter(Boolean);
+      const secretAt = where(secret);
+      const publicAt = where(publicKey);
+      return `서버 전용 키 형식 ${secretAt.length ? `발견(${secretAt.join(', ')})` : '없음'}, `
+        + `Supabase 공개 키 형식 ${publicAt.length ? `발견(${publicAt.join(', ')})` : '없음'}`;
     }));
 
   results.push(await attempt('security_header_nosniff',
@@ -199,7 +203,7 @@ async function stepThreeChecks(config, app) {
 }
 
 // 5단계: 서버 함수를 거치지 않고 원본 자료 API(originalApiUrl)에 공개 키로 직접 요청합니다.
-// 공개 키는 배포된 /app.js에서 읽고, 키 값과 메모 본문은 결과에 남기지 않습니다.
+// 공개 키는 실행하는 사람이 SUPABASE_PUBLISHABLE_KEY 환경변수로 넣고, 키 값과 메모 본문은 결과에 남기지 않습니다.
 async function originDirectCheck(config, app) {
   return attempt('origin_direct_anon',
     '거부: 공개(anon) 키로 originalApiUrl을 직접 읽으면 401·403이거나 0건', async () => {
@@ -210,9 +214,11 @@ async function originDirectCheck(config, app) {
       } catch {
         return '미실행 (originalApiUrl이 쿼리 없는 HTTPS 주소가 아님)';
       }
-      const script = await (await get(app, '/app.js')).text();
-      const key = script.match(/\bsb_publishable_[A-Za-z0-9_-]{8,}/u)?.[0];
-      if (!key) return '미실행 (배포된 /app.js에서 공개 키를 찾지 못함)';
+      // 화면 코드에는 이제 공개 키가 없으므로, 점검하는 사람이 환경변수로만 넣습니다.
+      const key = process.env.SUPABASE_PUBLISHABLE_KEY?.trim();
+      if (!key || !/^sb_publishable_[A-Za-z0-9_-]{8,}$/u.test(key)) {
+        return '미실행 (SUPABASE_PUBLISHABLE_KEY 환경변수 없음)';
+      }
       const response = await fetch(origin, {
         redirect: 'error', signal: AbortSignal.timeout(10000),
         headers: { apikey: key, Accept: 'application/json' },

@@ -8,6 +8,10 @@
 import { readFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
 import { createLoginVerifier } from './verify-login.mjs';
+import {
+  AuthHttpError, clearSessionCookies, createAuthSession, emailFromVerifiedAuthorization,
+  isSameOrigin, setSessionCookies,
+} from './auth-session.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 const MAX_TITLE = 200;
@@ -96,10 +100,18 @@ export function supabaseNotesRepo(supabase) {
   };
 }
 
-export function createNotesApi({ verifyLogin, repo }) {
+export function createNotesApi({ verifyLogin, repo, authSession }) {
   // 토큰이 없거나 검사에 실패하면 자료 없이 401로 거부합니다.
-  async function requireLogin(request) {
-    const authorization = request.headers?.authorization;
+  // Authorization 헤더(심판·도구용)가 있으면 그것을, 없으면 HttpOnly 쿠키(화면용)를 씁니다.
+  async function requireLogin(request, response) {
+    let authorization = request.headers?.authorization;
+    if (!authorization && authSession) {
+      // 쿠키는 브라우저가 자동으로 붙이므로, 상태를 바꾸는 요청은 같은 출처에서 온 것만 받습니다.
+      if (!['GET', 'HEAD'].includes(request.method) && !isSameOrigin(request)) {
+        throw new HttpError(403, 'ORIGIN_MISMATCH');
+      }
+      authorization = await authSession.authorizationFromCookies(request, response);
+    }
     let user = null;
     try { user = await verifyLogin(authorization); } catch { user = null; }
     if (!user || typeof user.userId !== 'string' || !UUID.test(user.userId)) {
@@ -127,7 +139,7 @@ export function createNotesApi({ verifyLogin, repo }) {
   // GET /api/notes, POST /api/notes
   async function collection(request, response) {
     await run(response, async () => {
-      const user = await requireLogin(request);
+      const user = await requireLogin(request, response);
       if (request.method === 'GET') {
         const rows = await repo.list(user.userId);
         send(response, 200, { notes: rows.map(toNote) });
@@ -154,7 +166,7 @@ export function createNotesApi({ verifyLogin, repo }) {
   // GET·PUT·DELETE /api/notes/:id — 본인 소유 행만 대상입니다. 남의 행과 없는 행은 같은 404입니다.
   async function item(request, response, rawId) {
     await run(response, async () => {
-      const user = await requireLogin(request);
+      const user = await requireLogin(request, response);
       const id = typeof rawId === 'string' && UUID.test(rawId) ? rawId.toLowerCase() : null;
       if (!['GET', 'PUT', 'DELETE'].includes(request.method)) throw notAllowed('GET, PUT, DELETE');
       if (!id) throw new HttpError(404, 'NOTE_NOT_FOUND');
@@ -181,30 +193,105 @@ export function createNotesApi({ verifyLogin, repo }) {
   return { collection, item };
 }
 
+// 로그인·로그아웃·세션 확인 서버 함수 (5단계 추가)
+export function createAuthApi({ verifyLogin, authSession }) {
+  const run = async (response, work) => {
+    try {
+      await work();
+    } catch (error) {
+      if (error instanceof HttpError || error instanceof AuthHttpError) {
+        if (error.status === 405) response.setHeader('Allow', error.allow);
+        send(response, error.status, { error: error.code });
+        return;
+      }
+      console.error('auth_api: 처리 중 예외', error?.name ?? 'Error');
+      send(response, 500, { error: 'INTERNAL_ERROR' });
+    }
+  };
+  const onlyPost = (request) => {
+    if (request.method !== 'POST') throw Object.assign(new HttpError(405, 'METHOD_NOT_ALLOWED'), { allow: 'POST' });
+    if (!isSameOrigin(request)) throw new HttpError(403, 'ORIGIN_MISMATCH');
+  };
+
+  // POST /api/auth/login {email, password} → HttpOnly 쿠키 설정, 200 {email}
+  async function login(request, response) {
+    await run(response, async () => {
+      onlyPost(request);
+      const body = readJson(request);
+      const { email, password } = body;
+      if (typeof email !== 'string' || !email.trim() || email.length > 320
+          || typeof password !== 'string' || !password || password.length > 1024) {
+        throw new HttpError(400, 'INVALID_LOGIN_INPUT');
+      }
+      const session = await authSession.login(email.trim(), password);
+      setSessionCookies(response, session);
+      send(response, 200, { email: session.user?.email ?? email.trim() });
+    });
+  }
+
+  // POST /api/auth/logout → 쿠키 삭제, 204
+  async function logout(request, response) {
+    await run(response, async () => {
+      onlyPost(request);
+      await authSession.logout(request);
+      clearSessionCookies(response);
+      send(response, 204);
+    });
+  }
+
+  // GET /api/auth/session → 로그인 상태면 200 {email}, 아니면 401
+  async function session(request, response) {
+    await run(response, async () => {
+      if (request.method !== 'GET') throw Object.assign(new HttpError(405, 'METHOD_NOT_ALLOWED'), { allow: 'GET' });
+      const authorization = await authSession.authorizationFromCookies(request, response);
+      let user = null;
+      try { user = authorization ? await verifyLogin(authorization) : null; } catch { user = null; }
+      if (!user || user.kind !== 'student') {
+        if (authorization) clearSessionCookies(response);
+        throw new HttpError(401, 'LOGIN_REQUIRED');
+      }
+      send(response, 200, { email: emailFromVerifiedAuthorization(authorization) });
+    });
+  }
+
+  return { login, logout, session };
+}
+
 // Vercel 서버 함수에서 한 번만 만듭니다.
 let runtimeApi;
-export function notesApiFromEnv() {
-  if (runtimeApi) return runtimeApi;
+let runtimeAuthApi;
+function buildRuntime() {
+  if (runtimeApi) return true;
   const config = JSON.parse(readFileSync(new URL('../aleph.config.json', import.meta.url), 'utf8'));
   const url = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_SECRET_KEY;
   if (typeof url !== 'string' || typeof key !== 'string' || !key.trim()) {
     // 값은 출력하지 않고 이름만 알립니다.
     console.error('notes_api: SUPABASE_URL 또는 SUPABASE_SECRET_KEY 환경변수가 없습니다.');
-    return null;
+    return false;
   }
   try {
     const supabase = createClient(url, key, {
       auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
     });
     const verifyLogin = createLoginVerifier({ config, supabaseSecretKey: key });
-    runtimeApi = createNotesApi({ verifyLogin, repo: supabaseNotesRepo(supabase) });
-    return runtimeApi;
+    const authSession = createAuthSession({ supabaseUrl: url, supabaseKey: key });
+    runtimeApi = createNotesApi({ verifyLogin, repo: supabaseNotesRepo(supabase), authSession });
+    runtimeAuthApi = createAuthApi({ verifyLogin, authSession });
+    return true;
   } catch (error) {
     // verify-login의 설정 오류 코드(예: invalid_student_identity_provider)만 남깁니다.
     console.error('notes_api: 로그인 검사 설정 오류', error?.message ?? 'unknown');
-    return null;
+    return false;
   }
+}
+
+export function notesApiFromEnv() {
+  return buildRuntime() ? runtimeApi : null;
+}
+
+export function authApiFromEnv() {
+  return buildRuntime() ? runtimeAuthApi : null;
 }
 
 export function notConfigured(response) {
