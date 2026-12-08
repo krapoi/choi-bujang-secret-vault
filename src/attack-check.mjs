@@ -198,6 +198,35 @@ async function stepThreeChecks(config, app) {
   return results;
 }
 
+// 5단계: 서버 함수를 거치지 않고 원본 자료 API(originalApiUrl)에 공개 키로 직접 요청합니다.
+// 공개 키는 배포된 /app.js에서 읽고, 키 값과 메모 본문은 결과에 남기지 않습니다.
+async function originDirectCheck(config, app) {
+  return attempt('origin_direct_anon',
+    '거부: 공개(anon) 키로 originalApiUrl을 직접 읽으면 401·403이거나 0건', async () => {
+      let origin;
+      try {
+        origin = new URL(config.originalApiUrl);
+        if (origin.protocol !== 'https:' || origin.search) throw new Error();
+      } catch {
+        return '미실행 (originalApiUrl이 쿼리 없는 HTTPS 주소가 아님)';
+      }
+      const script = await (await get(app, '/app.js')).text();
+      const key = script.match(/\bsb_publishable_[A-Za-z0-9_-]{8,}/u)?.[0];
+      if (!key) return '미실행 (배포된 /app.js에서 공개 키를 찾지 못함)';
+      const response = await fetch(origin, {
+        redirect: 'error', signal: AbortSignal.timeout(10000),
+        headers: { apikey: key, Accept: 'application/json' },
+      });
+      let detail = 'JSON 아님';
+      try {
+        const data = await response.json();
+        detail = Array.isArray(data) ? `행 ${data.length}건`
+          : typeof data?.code === 'string' ? `오류 코드 ${data.code.slice(0, 12)}` : 'JSON';
+      } catch { /* JSON이 아니면 그대로 적습니다. */ }
+      return `공개 키 직접 GET ${origin.host}${origin.pathname} → HTTP ${response.status}, ${detail}`;
+    });
+}
+
 export async function runAttackChecks(config) {
   if (!Number.isInteger(config.step) || config.step < 1) throw new Error('aleph.config.json의 step을 확인해 주세요.');
   const app = appUrl(config);
@@ -206,5 +235,6 @@ export async function runAttackChecks(config) {
   // 4단계: 무로그인·가짜 토큰 거부는 3단계와 같은 점검을 다시 실행합니다.
   // A·B 사이 소유자 검사는 실제 계정 비밀번호가 필요해 이 스크립트에서 하지 않습니다(README 기록 참고).
   if (config.step === 3 || config.step === 4) return stepThreeChecks(config, app);
+  if (config.step === 5) return [...await stepThreeChecks(config, app), await originDirectCheck(config, app)];
   throw new Error('이 단계의 공격 점검을 src/attack-check.mjs에 구현해 주세요.');
 }

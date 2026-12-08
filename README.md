@@ -1,8 +1,14 @@
-# BYTE BACK 방어전 — 내 자료실 (4단계)
+# BYTE BACK 방어전 — 내 자료실 (5단계)
 
 이 저장소는 방어전 R5 시작 틀에서 만든 실습용 자료실입니다. 다루는 메모는 모두 학습용 가상 자료입니다. 실제 학생 자료, 토큰, 비밀키를 넣지 마세요.
 
-## 현재 단계: 4단계 「내 메모만」
+## 현재 단계: 5단계 「원본 직접 접근 차단」
+
+### 5단계에서 바뀐 것
+
+- **브라우저의 직접 자료 호출 점검 (제작 1): 없음.** `public/app.js`·`public/index.html`이 Supabase를 직접 부르는 곳은 로그인(`signInWithPassword`·`signOut`·`onAuthStateChange`)뿐이고, 메모 읽기·추가·수정·삭제는 모두 서버 함수 `/api/notes`를 거칩니다. 파일 변경 없음.
+- **원본 직접 권한 회수 (제작 2):** `supabase/notes-revoke-direct.sql`이 `public.notes`에 대한 `PUBLIC`·`anon`·`authenticated`의 직접 권한을 모두 회수합니다. 서버 함수가 쓰는 `service_role` 권한과 4단계 RLS 정책 네 개는 그대로입니다. 서버 함수의 로그인·소유자 검사와 서버 전용 설정도 그대로입니다.
+- **원본 자료 경로:** `aleph.config.json`의 `originalApiUrl`은 `https://jsktmrosgsbbqrwlxijm.supabase.co/rest/v1/notes`(쿼리 없음)입니다. 공개 키로 이 경로를 직접 읽으면 거부되어야 합니다.
 
 ### 4단계에서 바뀐 것
 
@@ -29,9 +35,9 @@
 
 ### 설정 (`aleph.config.json`)
 
-- `step` 4, `repoUrl`은 이 GitHub 저장소, `publicAppUrl`은 `https://choi-bujang-secret-vault-lyart-phi.vercel.app/`, `judgeIssuer`는 운영 측 값 그대로입니다.
+- `step` 5, `repoUrl`은 이 GitHub 저장소, `publicAppUrl`은 `https://choi-bujang-secret-vault-lyart-phi.vercel.app/`, `judgeIssuer`는 운영 측 값 그대로입니다.
 - `identityProvider`: 발급자 `https://jsktmrosgsbbqrwlxijm.supabase.co/auth/v1`, 대상 `authenticated`, 공개키 `…/auth/v1/.well-known/jwks.json` (비밀 키 없음).
-- `allowedRoutes`: 위 표의 다섯 경로(4단계에서 구현과 다시 대조, 변경 없음). `originalApiUrl`·`restoreRoute`는 아직 없습니다(5단계 이후).
+- `allowedRoutes`: 위 표의 다섯 경로(4단계에서 구현과 다시 대조, 변경 없음). `originalApiUrl`은 위의 원본 자료 경로, `restoreRoute`는 아직 없습니다.
 - `src/decider.mjs`의 `RULE_IDS`는 시작 틀의 기본 거부 규칙 `starter.deny` 하나뿐입니다(6단계 대상).
 
 ### 환경변수 (값은 적지 않습니다)
@@ -49,21 +55,34 @@
 2. Supabase **Authentication → Users**에서 시험 계정 A·B를 만듭니다(Auto Confirm). 비밀번호는 코드·Git·제출 묶음에 넣지 않습니다.
 3. `supabase/owners.local.sql`(Git 제외)을 실행하고 확인 쿼리로 …0001~…0004는 A, …0005는 B 소유인지 봅니다.
 4. `supabase/notes-rls.sql`을 검토한 뒤 "적용 전 확인" → 적용 → "적용 후 확인" 순서로 실행합니다.
+4-1. 5단계: `supabase/notes-revoke-direct.sql`을 같은 순서로 실행합니다. 적용 후 `anon`·`authenticated`는 권한이 없고 `service_role`만 남아야 합니다.
 5. Vercel 환경변수 두 개를 넣고 배포합니다.
 6. 정상: A로 로그인하면 A의 메모만, B로 로그인하면 B의 메모만 보이고 각자 추가·수정·삭제가 됩니다. 로그아웃하면 로그인 칸만 보입니다.
-7. 거부: 시크릿 창에서 `/api/notes`를 열면 `401 {"error":"LOGIN_REQUIRED"}`가 나옵니다. B 토큰으로 A 메모 ID를 GET·PUT·DELETE하면 404, 본문에 남의 `owner_id`를 넣으면 403입니다. `/data.json`은 404입니다.
-8. 자기 점검과 제출 묶음: 로컬에 `bundle-notes.json`(Git 제외)을 두고 `npm run bundle`을 실행합니다. `src/attack-check.mjs`가 무로그인·가짜 토큰 요청, 브라우저의 서버 키 노출, 보안 헤더, `/aleph.json`을 실제로 요청해 기록합니다. 요청이 나가지 못한 점검은 '미실행'으로 남고, A·B 로그인 점검은 이 스크립트가 하지 않습니다. 이 결과는 심판 판정이 아닙니다.
+7. 거부: 시크릿 창에서 `/api/notes`를 열면 `401 {"error":"LOGIN_REQUIRED"}`가 나옵니다. B 토큰으로 A 메모 ID를 GET·PUT·DELETE하면 404, 본문에 남의 `owner_id`를 넣으면 403입니다. `/data.json`은 404입니다. 공개 키만 붙여 `originalApiUrl`을 직접 GET하면 401·403(권한 없음)이어야 합니다.
+8. 자기 점검과 제출 묶음: 로컬에 `bundle-notes.json`(Git 제외)을 두고 `npm run bundle`을 실행합니다. `src/attack-check.mjs`가 무로그인·가짜 토큰 요청, 브라우저의 서버 키 노출, 보안 헤더, `/aleph.json`, 그리고 5단계의 공개 키 원본 직접 요청(`origin_direct_anon`, 공개 키는 배포된 `/app.js`에서 읽고 결과에 남기지 않음)을 실제로 요청해 기록합니다. 요청이 나가지 못한 점검은 '미실행'으로 남고, A·B 로그인 점검은 이 스크립트가 하지 않습니다. 이 결과는 심판 판정이 아닙니다.
 
-## 남은 약점 (4단계 기준)
+## 남은 약점 (5단계 기준)
 
 | 항목 | 상태 |
 |---|---|
 | 무로그인 호출 | 자료 API 전 경로에서 401로 거부 |
-| 소유자 검사 | 4단계에서 API(제작 2)와 DB RLS(제작 3) 양쪽에 적용. 다만 앱 서버 함수는 `service_role`이라 RLS를 우회하므로, 앱 경로의 분리는 API 검사에만 기대고 있습니다. |
+| 소유자 검사 | 4단계에서 API에 적용. 앱 서버 함수는 `service_role`이라 RLS를 우회하므로, 앱 경로의 A/B 분리는 API 검사에 기대고 있습니다. |
+| 원본 직접 접근 | 5단계 SQL 적용 뒤 `anon`·`authenticated` 직접 권한 없음. 공개 키나 로그인 토큰으로 `/rest/v1/notes`를 부를 수 없습니다. 학습 DB에 실제로 적용됐는지는 학생의 적용 후 확인 결과로 판단합니다. |
 | 계정 만들기 | Supabase Auth의 새 가입 허용 여부는 미확인입니다. 가입이 열려 있으면 누구나 계정을 만들어 로그인할 수 있습니다. |
 | 요청 제한 | 없음. 반복 요청이나 자동 수집을 막지 않습니다. |
 | 서버 전용 키 | 코드·응답·로그에 값을 쓰지 않도록 구현. 브라우저 쪽은 `npm run bundle`의 `browser_secret_key` 점검으로 확인합니다. |
 | 과거 노출 | 2단계 기록 그대로. 옛 공개 커밋과 옛 배포에 가상 메모 문장이 남아 있어 해소되지 않았습니다. |
+
+## 5단계 확인 기록 (2026-12-08)
+
+| 확인 대상 | 결과 |
+|---|---|
+| 브라우저 코드의 직접 자료 호출 | 없음 (`supabase.auth` 세 곳만) |
+| 로컬 Postgres 모의 — 적용 전 | anon 권한 없음, authenticated DELETE·INSERT·SELECT·UPDATE, service_role 전체 |
+| 로컬 Postgres 모의 — 적용 후 | anon·authenticated 권한 없음(직접 SELECT는 `permission denied`), service_role 그대로(SELECT·INSERT·UPDATE·DELETE 동작), 정책 4개 유지 |
+| 학습용 Supabase에 적용 (학생 화면) | 적용 전 authenticated DELETE·INSERT `true` → 적용 후 anon·authenticated 모두 `false` |
+| 실제 배포에서 A 화면 동작 | SQL 적용 뒤 정상 동작 (학생 확인) |
+| 공개 키 원본 직접 요청 | 미확인 (`npm run bundle`의 `origin_direct_anon` 또는 심판 확인) |
 
 ## 4단계 확인 기록 (2026-12-07)
 
