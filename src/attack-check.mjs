@@ -250,9 +250,34 @@ async function stepSixChecks() {
 }
 
 
+async function stepSevenChecks() {
+  const { decide, RULE_IDS } = await import('./decider.mjs');
+  const { checkDecider } = await import('../scripts/decider-test.mjs');
+  const results = await checkDecider({ decide, ruleIds: RULE_IDS });
+  if (results.some(result => !result.passed)) throw new Error('7단계 로컬 판정 점검이 실패했습니다.');
+
+  const { fixtureRequests } = await import('../scripts/fixture-7.mjs');
+  const { normal, suspicious } = fixtureRequests();
+  const scenarios = [
+    ['normal_access_local', normal, 'allow / approved'],
+    ['unusual_access_local', suspicious, 'step_up / step_up_required'],
+    ['verified_access_local', {
+      ...suspicious,
+      stepUp: { verified: true, authAgeSeconds: 60 },
+    }, 'allow / approved'],
+  ];
+  return Promise.all(scenarios.map(([id, request, expected]) =>
+    attempt(id, `Local fixture: ${expected}`, async () => {
+      const response = await decide(request);
+      return `Local fixture: ${response.decision} / ${response.reasonCode}`;
+    })));
+}
+
+
 export async function runAttackChecks(config) {
   if (!Number.isInteger(config.step) || config.step < 1) throw new Error('aleph.config.json의 step을 확인해 주세요.');
   if (config.step === 6) return stepSixChecks();
+  if (config.step === 7) return stepSevenChecks();
   const app = appUrl(config);
   if (config.step === 1) return stepOneChecks(config, app);
   if (config.step === 2) return stepTwoChecks(config, app);
