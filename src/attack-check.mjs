@@ -233,8 +233,26 @@ async function originDirectCheck(config, app) {
     });
 }
 
+async function stepSixChecks() {
+  const { decide } = await import('./decider.mjs');
+  const { fixtureRequests } = await import('../scripts/fixture-7.mjs');
+  const { normal } = fixtureRequests();
+  return [
+    await attempt('registered_device_local', 'Local fixture: allow', async () => {
+      const response = await decide(normal);
+      return `Local fixture: ${response.decision} / ${response.reasonCode}`;
+    }),
+    await attempt('unregistered_device_local', 'Local fixture: deny / device_not_registered', async () => {
+      const response = await decide({ ...normal, deviceRegistered: false });
+      return `Local fixture: ${response.decision} / ${response.reasonCode}`;
+    }),
+  ];
+}
+
+
 export async function runAttackChecks(config) {
   if (!Number.isInteger(config.step) || config.step < 1) throw new Error('aleph.config.json의 step을 확인해 주세요.');
+  if (config.step === 6) return stepSixChecks();
   const app = appUrl(config);
   if (config.step === 1) return stepOneChecks(config, app);
   if (config.step === 2) return stepTwoChecks(config, app);
