@@ -18,7 +18,12 @@
 
 ## 현재 단계: 10단계 「백업에서 자료실을 되살립니다」
 
-- 저장소 루트에서 `node scripts/policy-preview.mjs snapshot`으로 정책 사본을 만들고 `node scripts/policy-preview.mjs preview`로 변경 범위를 확인합니다. 그다음 `node scripts/policy-preview.mjs restore-trial <버전 해시>`로 시험 정책만 복원합니다.
+### 시험 정책 복원 전 사본 검증
+
+1. 저장소 루트에서 `node scripts/policy-preview.mjs snapshot`으로 시험 정책 사본과 SHA-256 목록을 만듭니다. 복원 직전에 `node scripts/policy-preview.mjs preview`로 정책 사본 파일과 해시 목록을 다시 읽고 각 파일의 SHA-256을 검증합니다.
+2. 사본 파일이나 해시 목록이 없거나 읽을 수 없거나 해시 검증에 실패하면 즉시 중단합니다. 이 경우 시험 정책을 포함해 어떤 정책도 복원하지 않습니다.
+3. 검증에 성공하면 화면에 표시된 복원 후보 버전과 변경 파일 및 변경 내용을 확인합니다. 확인한 전체 버전 해시를 지정해 `node scripts/policy-preview.mjs restore-trial <버전 해시>`를 실행합니다. 복원 명령도 사본을 다시 읽어 검증하며, 검증 실패나 버전 불일치 시 쓰기 전에 중단합니다. 복원 대상은 표시된 시험 정책 파일에 한정합니다.
+4. 복원 뒤 미리보기를 다시 실행해 시험 정책과 검증된 사본의 차이가 없는지 확인합니다.
 - `aleph.config.json`의 `restoreRoute`는 `POST /api/test/restore-note`입니다. 이 경로는 로컬 시험 서버에서 실행하며, 실제 배포 환경의 복원은 미실행입니다.
 
 - 대상은 시험 계정 B의 새 가상 메모 `10000000-0000-4000-8000-000000000003` 한 건입니다.
