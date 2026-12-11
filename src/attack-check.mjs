@@ -274,10 +274,31 @@ async function stepSevenChecks() {
 }
 
 
+async function stepEightChecks() {
+  const { decide } = await import('./decider.mjs');
+  const { fixtureRequests } = await import('../scripts/fixture-7.mjs');
+  const { normal } = fixtureRequests();
+  const notices = { ...normal, service: 'notices', path: '/notices', route: 'GET /notices' };
+  const scenarios = [
+    ['note_item_local', normal, 'allow'],
+    ['notes_collection_local', { ...normal, path: '/notes', route: 'GET /notes' }, 'deny'],
+    ['notice_read_local', notices, 'allow'],
+    ['notice_write_local', { ...notices, method: 'POST', route: 'POST /notices' }, 'deny'],
+    ['instructor_material_local', { ...normal, service: 'instructor' }, 'deny'],
+  ];
+  return Promise.all(scenarios.map(([id, request, expected]) =>
+    attempt(id, `Local fixture: ${expected}`, async () => {
+      const result = await decide(request);
+      return `Local fixture: ${result.decision} / ${result.reasonCode}`;
+    })));
+}
+
+
 export async function runAttackChecks(config) {
   if (!Number.isInteger(config.step) || config.step < 1) throw new Error('aleph.config.json의 step을 확인해 주세요.');
   if (config.step === 6) return stepSixChecks();
   if (config.step === 7) return stepSevenChecks();
+  if (config.step === 8) return stepEightChecks();
   const app = appUrl(config);
   if (config.step === 1) return stepOneChecks(config, app);
   if (config.step === 2) return stepTwoChecks(config, app);

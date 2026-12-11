@@ -1,5 +1,5 @@
 // ALEPH SDP 엔진이 검증한 요청의 기기 등록 여부를 확인합니다.
-export const RULE_IDS = Object.freeze(['device_registered', 'step_up_required']);
+export const RULE_IDS = Object.freeze(['device_registered', 'step_up_required', 'resource_route']);
 
 export async function decide(request) {
   const response = {
@@ -15,6 +15,16 @@ export async function decide(request) {
       ruleIds: ['device_registered'],
     };
   }
+
+  if (!isAllowedResource(request)) {
+    return {
+      ...response,
+      decision: 'deny',
+      reasonCode: 'route_not_allowed',
+      ruleIds: ['resource_route'],
+    };
+  }
+
 
   const context = readFixtureContext(request);
   const unusualAccess = context?.hour === 3 && context.network === 'unusual'
@@ -36,8 +46,30 @@ export async function decide(request) {
     ...response,
     decision: 'allow',
     reasonCode: 'approved',
-    ruleIds: ['device_registered'],
+    ruleIds: ['device_registered', 'resource_route'],
   };
+}
+
+
+function isAllowedResource({ service, method, path, route }) {
+  if (method !== 'GET' || typeof path !== 'string') return false;
+
+  // The engine uses service-relative paths. The app routes include /api.
+  const prefix = route?.startsWith('GET /api/') ? '/api' : '';
+  if (service === 'notices') {
+    return route === `GET ${prefix}/notices` && path === `${prefix}/notices`;
+  }
+  if (service !== 'notes' || route !== `GET ${prefix}/notes/:id`
+      || !path.startsWith(`${prefix}/notes/`)) return false;
+
+  const id = path.slice(`${prefix}/notes/`.length);
+  try {
+    const decoded = decodeURIComponent(id);
+    return /^[\p{L}\p{N}_.~-]+$/u.test(decoded)
+      && !['.', '..', 'export'].includes(decoded.toLowerCase());
+  } catch {
+    return false;
+  }
 }
 
 

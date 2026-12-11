@@ -73,7 +73,7 @@ export function supabaseNotesRepo(supabase) {
       return data;
     },
     async get(id, ownerId) {
-      const { data, error } = await supabase.from('notes').select(COLUMNS)
+      const { data, error } = await supabase.from('notes').select(`${COLUMNS}, owner_id`)
         .eq('id', id).eq('owner_id', ownerId).maybeSingle();
       if (error) throw failed(error);
       return data;
@@ -172,7 +172,7 @@ export function createNotesApi({ verifyLogin, repo, authSession }) {
       if (!id) throw new HttpError(404, 'NOTE_NOT_FOUND');
       if (request.method === 'GET') {
         const row = await repo.get(id, user.userId);
-        if (!row) throw new HttpError(404, 'NOTE_NOT_FOUND');
+        if (row?.owner_id !== user.userId) throw new HttpError(404, 'NOTE_NOT_FOUND');
         send(response, 200, toNote(row));
         return;
       }

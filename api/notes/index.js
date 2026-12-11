@@ -3,6 +3,7 @@
 import { notConfigured, notesApiFromEnv } from '../../src/notes-api.mjs';
 
 export default async function handler(request, response) {
+  response.setHeader('X-Resource-Id', 'notes');
   const api = notesApiFromEnv();
   if (!api) { notConfigured(response); return; }
   await api.collection(request, response);
