@@ -19,7 +19,7 @@
 ## 현재 단계: 10단계 「백업에서 자료실을 되살립니다」
 
 - 저장소 루트에서 `node scripts/policy-preview.mjs snapshot`으로 정책 사본을 만들고 `node scripts/policy-preview.mjs preview`로 변경 범위를 확인합니다. 그다음 `node scripts/policy-preview.mjs restore-trial <버전 해시>`로 시험 정책만 복원합니다.
-- 아래 POST는 로컬 시험용이므로 배포 설정의 `restoreRoute`는 비워 둡니다. 실제 배포 환경의 복원은 미실행입니다.
+- `aleph.config.json`의 `restoreRoute`는 `POST /api/test/restore-note`입니다. 이 경로는 로컬 시험 서버에서 실행하며, 실제 배포 환경의 복원은 미실행입니다.
 
 - 대상은 시험 계정 B의 새 가상 메모 `10000000-0000-4000-8000-000000000003` 한 건입니다.
 - 저장소 루트에서 `node scripts/restore-fixture-note.mjs`를 실행하고, 출력된 루프백 주소에 본문 없는 `POST /api/test/restore-note`를 보냅니다.
@@ -28,9 +28,9 @@
 
 ### 복구 후 1~9단계 재시험 순서
 
-격리된 시험 환경에서 진행합니다. 먼저 `node scripts/policy-preview.mjs preview`로 사본과 해시를 다시 검증하고 복원 후보 버전과 변경 항목을 확인합니다. 승인할 버전 전체를 지정해 `node scripts/policy-preview.mjs restore-trial <버전 해시>`를 실행한 뒤, 미리보기에서 차이가 없는지 확인합니다.
+격리된 시험 환경에서 진행합니다. POST 요청을 처리할 때 서버는 비공개 사본을 다시 읽고 대상 메모의 ID, 소유자 ID, 제목과 본문의 SHA-256을 검증합니다. 사본이 없거나 읽을 수 없거나 검증에 실패하면 즉시 중단하며 어떤 메모도 복원하지 않습니다.
 
-B의 복원 대상 메모가 없는 별도 시험 데이터에서 위 POST를 실행합니다. 응답 및 저장된 파일의 ID·소유자 ID·제목과 본문의 SHA-256을 사본과 대조합니다. 다른 메모와 감사 기록도 복원 전후에 비교합니다. `npm run bundle`의 정책 및 메모 복원 점검은 임시 로컬 사본에서 실행됩니다.
+실행 전에 복원 범위가 시험 계정 B의 지정 메모 한 건인지 확인합니다. 대상이 없는 시험 데이터에서 위 POST를 실행하고 저장된 ID·소유자 ID·내용 해시를 사본과 대조합니다. 다른 메모, 다른 서비스의 접근 규칙, 감사 기록은 그대로 보존하고 복원 전후에 차이가 없는지 확인합니다. 아래 재시험 순서는 메모 복원 이후에 적용합니다.
 
 | 단계 | 정상·금지 요청과 기대 결과 | 이번 확인 |
 | --- | --- | --- |
@@ -95,7 +95,7 @@ B의 복원 대상 메모가 없는 별도 시험 데이터에서 위 POST를 �
 
 - `step` 5, `repoUrl`은 이 GitHub 저장소, `publicAppUrl`은 `https://choi-bujang-secret-vault-lyart-phi.vercel.app/`, `judgeIssuer`는 운영 측 값 그대로입니다.
 - `identityProvider`: 발급자 `https://jsktmrosgsbbqrwlxijm.supabase.co/auth/v1`, 대상 `authenticated`, 공개키 `…/auth/v1/.well-known/jwks.json` (비밀 키 없음).
-- `allowedRoutes`: 위 표의 메모 경로 다섯 개와 `POST /api/auth/login`·`POST /api/auth/logout`·`GET /api/auth/session`. `originalApiUrl`은 위의 원본 자료 경로, `restoreRoute`는 아직 없습니다.
+- `allowedRoutes`: 위 표의 메모 경로 다섯 개와 `POST /api/auth/login`·`POST /api/auth/logout`·`GET /api/auth/session`. `originalApiUrl`은 위의 원본 자료 경로입니다. 이 5단계 기록 당시에는 복원 경로가 없었습니다.
 - `src/decider.mjs`의 `RULE_IDS`는 시작 틀의 기본 거부 규칙 `starter.deny` 하나뿐입니다(6단계 대상).
 
 ### 환경변수 (값은 적지 않습니다)

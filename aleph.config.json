@@ -14,5 +14,5 @@
     "GET /api/notices"
   ],
   "originalApiUrl": "https://jsktmrosgsbbqrwlxijm.supabase.co/rest/v1/notes",
-  "restoreRoute": null
+  "restoreRoute": "POST /api/test/restore-note"
 }
