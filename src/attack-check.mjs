@@ -294,11 +294,27 @@ async function stepEightChecks() {
 }
 
 
+async function stepNineChecks() {
+  const { detect } = await import('./detect.mjs');
+  const { checkDetection } = await import('../scripts/detect-test.mjs');
+  const results = await checkDetection(detect);
+  if (results.some(result => !result.passed)) {
+    throw new Error('9단계 로컬 탐지 점검이 실패했습니다.');
+  }
+  return results.map(({ name }, index) => ({
+    attackId: `detection_fixture_${index + 1}`,
+    expected: `로컬 탐지 계약과 일치: ${name}`,
+    observed: `로컬 탐지 계약과 일치: ${name}`,
+  }));
+}
+
+
 export async function runAttackChecks(config) {
   if (!Number.isInteger(config.step) || config.step < 1) throw new Error('aleph.config.json의 step을 확인해 주세요.');
   if (config.step === 6) return stepSixChecks();
   if (config.step === 7) return stepSevenChecks();
   if (config.step === 8) return stepEightChecks();
+  if (config.step === 9) return stepNineChecks();
   const app = appUrl(config);
   if (config.step === 1) return stepOneChecks(config, app);
   if (config.step === 2) return stepTwoChecks(config, app);
