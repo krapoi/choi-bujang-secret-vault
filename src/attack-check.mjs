@@ -309,6 +309,39 @@ async function stepNineChecks() {
 }
 
 
+async function stepTwelveChecks(config) {
+  const app = appUrl(config);
+  const { RULE_IDS } = await import('./decider.mjs');
+  return [
+    await attempt('operations_summary', 'HTTP 200, 규칙 일치, 미실행 상태 구분', async () => {
+      const response = await get(app, '/api/operations');
+      if (!response.ok) return `HTTP ${response.status}`;
+      const body = await response.json().catch(() => null);
+      const policyMatches = body?.policy?.status === 'confirmed' && body.policy.count === RULE_IDS.length
+        && JSON.stringify(body.policy.ruleIds) === JSON.stringify(RULE_IDS);
+      const noEvidence = body?.detection?.status === 'not_run' && body.detection.eventCount === null
+        && body?.revocation?.status === 'not_run' && body.revocation.revokedCount === null
+        && body?.recovery?.status === 'not_run' && body.recovery.version === null;
+      const requestId = response.headers.get('x-request-id');
+      const receiptMatches = /^[0-9a-f-]{36}$/iu.test(requestId ?? '') && requestId === body?.requestId
+        && Number.isFinite(Date.parse(body?.checkedAt));
+      if (!policyMatches || !noEvidence || !receiptMatches) return 'HTTP 200, 요약 계약 불일치';
+      return `HTTP 200, 규칙 ${RULE_IDS.length}개 일치, 탐지·회수·복구 미실행, 요청 ID ${requestId}, UTC ${body.checkedAt}`;
+    }),
+    await attempt('operations_write_rejected', '요약 쓰기 요청 HTTP 405', async () => {
+      const response = await fetch(new URL('/api/operations', app), {
+        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
+      });
+      return `HTTP ${response.status}`;
+    }),
+    await attempt('notes_unauthenticated', '미로그인 메모 요청 HTTP 401', async () => {
+      const response = await get(app, '/api/notes');
+      return `HTTP ${response.status}`;
+    }),
+  ];
+}
+
+
 export async function runAttackChecks(config) {
   if (!Number.isInteger(config.step) || config.step < 1) throw new Error('aleph.config.json의 step을 확인해 주세요.');
   if (config.step === 6) return stepSixChecks();
@@ -323,6 +356,7 @@ export async function runAttackChecks(config) {
     const { checkDeviceApproval } = await import('../scripts/check-device-approval.mjs');
     return checkDeviceApproval();
   }
+  if (config.step === 12) return stepTwelveChecks(config);
   const app = appUrl(config);
   if (config.step === 1) return stepOneChecks(config, app);
   if (config.step === 2) return stepTwoChecks(config, app);

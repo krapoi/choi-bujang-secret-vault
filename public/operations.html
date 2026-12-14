@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101a28">
+  <title>BYTE BACK | 탈환 작전실</title>
+  <link rel="stylesheet" href="/operations.css">
+</head>
+<body>
+  <main>
+    <nav><a href="/">내 자료실</a></nav>
+    <header>
+      <h1>탈환 작전실</h1>
+      <p id="status" role="status">요약을 불러오는 중입니다.</p>
+      <button id="refresh" type="button">새로 확인</button>
+    </header>
+    <section aria-label="작전 상태" id="summary" hidden>
+      <article><h2>판정기 규칙</h2><p id="policy" class="value"></p><ul id="rules"></ul></article>
+      <article><h2>탐지 사건</h2><p id="detection" class="value"></p></article>
+      <article><h2>권한 회수</h2><p id="revocation" class="value"></p></article>
+      <article><h2>복구 버전</h2><p id="recovery" class="value"></p></article>
+    </section>
+    <footer id="receipt" hidden>
+      <dl>
+        <dt>요약 요청 ID</dt><dd id="request-id"></dd>
+        <dt>서버 확인 시각 (UTC)</dt><dd id="checked-at"></dd>
+      </dl>
+    </footer>
+  </main>
+  <script type="module" src="/operations.js"></script>
+</body>
+</html>
