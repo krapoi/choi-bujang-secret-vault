@@ -319,6 +319,10 @@ export async function runAttackChecks(config) {
     const { checkLocalRecovery } = await import('../scripts/check-local-recovery.mjs');
     return checkLocalRecovery();
   }
+  if (config.step === 11) {
+    const { checkDeviceApproval } = await import('../scripts/check-device-approval.mjs');
+    return checkDeviceApproval();
+  }
   const app = appUrl(config);
   if (config.step === 1) return stepOneChecks(config, app);
   if (config.step === 2) return stepTwoChecks(config, app);

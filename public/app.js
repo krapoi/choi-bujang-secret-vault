@@ -36,21 +36,103 @@ async function call(path, options = {}) {
 
 // ---------- 로그인·로그아웃 ----------
 let loggedIn = false;
+let deviceApproved = false;
+let approvalCheck = 0;
 
-function renderSession(email) {
-  loggedIn = typeof email === 'string';
-  $('login-panel').hidden = loggedIn;
-  $('session-panel').hidden = !loggedIn;
-  $('notes-panel').hidden = !loggedIn;
-  $('logged-out-note').hidden = loggedIn;
-  $('session-email').textContent = loggedIn ? (email || '로그인한 사용자') : '';
-  if (loggedIn) {
-    loadNotes();
+function lockNotes() {
+  deviceApproved = false;
+  $('notes-panel').hidden = true;
+  $('notes').replaceChildren();
+  resetEditor();
+}
+
+async function checkDevice() {
+  const check = ++approvalCheck;
+  lockNotes();
+  if (!loggedIn || !navigator.onLine) return;
+  $('device-status').textContent = '서버에서 기기 승인 상태를 확인 중입니다.';
+  const result = await call('/api/auth/device-approval');
+  if (check !== approvalCheck || !loggedIn || !navigator.onLine) return;
+  if (result.ok && result.data?.status === 'approved') {
+    deviceApproved = true;
+    $('device-status').textContent = '서버에서 등록 기기로 확인했습니다.';
+    $('notes-panel').hidden = false;
+    await loadNotes();
   } else {
-    $('notes').replaceChildren();
-    resetEditor();
+    $('device-status').textContent = result.ok && result.data?.status === 'pending'
+      ? '기기 승인 대기 중입니다.'
+      : '기기 승인을 확인할 수 없습니다. 등록 기기로 확인된 뒤 자료실이 열립니다.';
   }
 }
+
+function renderSession(email) {
+  approvalCheck += 1;
+  loggedIn = typeof email === 'string';
+  lockNotes();
+  $('login-panel').hidden = loggedIn;
+  $('session-panel').hidden = !loggedIn;
+  $('device-panel').hidden = !loggedIn;
+  $('logged-out-note').hidden = loggedIn;
+  $('session-email').textContent = loggedIn ? (email || '로그인한 사용자') : '';
+  $('device-status').textContent = '';
+  if (loggedIn) void checkDevice();
+}
+
+async function usePasskey(purpose) {
+  if (!loggedIn || !navigator.onLine) return;
+  const check = ++approvalCheck;
+  lockNotes();
+  $('device-register').disabled = true;
+  $('device-check').disabled = true;
+  const post = payload => call('/api/auth/device-approval', {
+    method: 'POST', body: JSON.stringify({ purpose, ...payload }),
+  });
+  try {
+    const result = await post({ action: 'options' });
+    if (check !== approvalCheck) return;
+    if (!result.ok) throw new Error('DEVICE_APPROVAL_UNAVAILABLE');
+    if (!result.data?.options) {
+      $('device-status').textContent = '관리자 승인을 기다리거나 기기 승인 요청을 먼저 보내세요.';
+      return;
+    }
+    const options = result.data.options;
+    const credential = purpose === 'register'
+      ? await navigator.credentials.create({ publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(options) })
+      : await navigator.credentials.get({ publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(options) });
+    if (check !== approvalCheck) return;
+    const verified = await post({ action: 'verify', credential: credential.toJSON() });
+    if (check !== approvalCheck) return;
+    if (!verified.ok) throw new Error('PASSKEY_VERIFICATION_FAILED');
+    if (verified.data?.status === 'approved') {
+      await checkDevice();
+    } else {
+      $('device-status').textContent = '승인 요청을 보냈습니다. 관리자 승인 후 승인된 기기 확인을 누르세요.';
+    }
+  } catch {
+    if (check === approvalCheck) {
+      $('device-status').textContent = '기기 패스키를 확인하지 못했습니다. 브라우저 지원과 관리자 승인 상태를 확인하세요.';
+    }
+  } finally {
+    $('device-register').disabled = false;
+    $('device-check').disabled = false;
+  }
+}
+
+$('device-register').addEventListener('click', () => usePasskey('register'));
+$('device-check').addEventListener('click', () => usePasskey('authenticate'));
+function updateConnection() {
+  $('offline-note').hidden = navigator.onLine;
+  if (!navigator.onLine) {
+    approvalCheck += 1;
+    lockNotes();
+    $('device-status').textContent = '연결 후 기기 상태를 다시 확인합니다.';
+  } else if (loggedIn) {
+    void checkDevice();
+  }
+}
+window.addEventListener('offline', updateConnection);
+window.addEventListener('online', updateConnection);
+updateConnection();
 
 $('login-form').addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -81,11 +163,16 @@ $('logout-button').addEventListener('click', async () => {
 
 // ---------- 내 메모 추가·수정·삭제 ----------
 async function api(path, options = {}) {
+  if (!deviceApproved) throw new Error('기기 승인 확인이 필요합니다.');
   const result = await call(path, options);
   if (result.status === 401) {
     // 세션이 끝났으면 로그인 화면으로 돌아갑니다.
     renderSession(null);
     throw new Error('로그인이 필요합니다.');
+  }
+  if (result.status === 403 && result.data?.error === 'DEVICE_APPROVAL_REQUIRED') {
+    void checkDevice();
+    throw new Error('기기 승인을 다시 확인하세요.');
   }
   if (!result.ok) {
     const code = typeof result.data?.error === 'string' ? result.data.error : '';
@@ -146,9 +233,12 @@ function noteItem(note) {
 }
 
 async function loadNotes() {
+  if (!deviceApproved) return;
+  const check = approvalCheck;
   const list = $('notes');
   try {
     const data = await api('/api/notes');
+    if (!deviceApproved || check !== approvalCheck) return;
     const notes = Array.isArray(data?.notes) ? data.notes : [];
     if (!notes.length) {
       const empty = document.createElement('li');
@@ -158,6 +248,7 @@ async function loadNotes() {
     }
     list.replaceChildren(...notes.map(noteItem));
   } catch (error) {
+    if (!deviceApproved || check !== approvalCheck) return;
     const item = document.createElement('li');
     item.textContent = `메모를 불러오지 못했습니다. ${error.message}`;
     list.replaceChildren(item);

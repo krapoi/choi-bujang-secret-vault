@@ -7,6 +7,7 @@
 // 서버 전용 키, 토큰, 메모 본문, Supabase 오류 원문은 응답·로그에 넣지 않습니다.
 import { readFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
+import { createDeviceApproval } from './device-approval.mjs';
 import { createLoginVerifier } from './verify-login.mjs';
 import {
   AuthHttpError, clearSessionCookies, createAuthSession, emailFromVerifiedAuthorization,
@@ -100,7 +101,7 @@ export function supabaseNotesRepo(supabase) {
   };
 }
 
-export function createNotesApi({ verifyLogin, repo, authSession }) {
+export function createNotesApi({ verifyLogin, repo, authSession, deviceApproval }) {
   // 토큰이 없거나 검사에 실패하면 자료 없이 401로 거부합니다.
   // Authorization 헤더(심판·도구용)가 있으면 그것을, 없으면 HttpOnly 쿠키(화면용)를 씁니다.
   async function requireLogin(request, response) {
@@ -116,6 +117,9 @@ export function createNotesApi({ verifyLogin, repo, authSession }) {
     try { user = await verifyLogin(authorization); } catch { user = null; }
     if (!user || typeof user.userId !== 'string' || !UUID.test(user.userId)) {
       throw new HttpError(401, 'LOGIN_REQUIRED');
+    }
+    if (deviceApproval && user.kind === 'student' && !await deviceApproval.isApproved(user)) {
+      throw new HttpError(403, 'DEVICE_APPROVAL_REQUIRED');
     }
     return user;
   }
@@ -260,6 +264,7 @@ export function createAuthApi({ verifyLogin, authSession }) {
 // Vercel 서버 함수에서 한 번만 만듭니다.
 let runtimeApi;
 let runtimeAuthApi;
+let runtimeDeviceApproval;
 function buildRuntime() {
   if (runtimeApi) return true;
   const config = JSON.parse(readFileSync(new URL('../aleph.config.json', import.meta.url), 'utf8'));
@@ -276,7 +281,11 @@ function buildRuntime() {
     });
     const verifyLogin = createLoginVerifier({ config, supabaseSecretKey: key });
     const authSession = createAuthSession({ supabaseUrl: url, supabaseKey: key });
-    runtimeApi = createNotesApi({ verifyLogin, repo: supabaseNotesRepo(supabase), authSession });
+    runtimeDeviceApproval = config.step >= 11
+      ? createDeviceApproval({ db: supabase, publicAppUrl: config.publicAppUrl, verifyLogin, authSession }) : null;
+    runtimeApi = createNotesApi({
+      verifyLogin, repo: supabaseNotesRepo(supabase), authSession, deviceApproval: runtimeDeviceApproval,
+    });
     runtimeAuthApi = createAuthApi({ verifyLogin, authSession });
     return true;
   } catch (error) {
@@ -288,6 +297,10 @@ function buildRuntime() {
 
 export function notesApiFromEnv() {
   return buildRuntime() ? runtimeApi : null;
+}
+
+export function deviceApprovalFromEnv() {
+  return buildRuntime() ? runtimeDeviceApproval : null;
 }
 
 export function authApiFromEnv() {

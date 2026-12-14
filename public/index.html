@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>BYTE BACK | 내 자료실</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#111b29">
   <style>
     :root { color-scheme: dark; font-family: system-ui, sans-serif; }
     body { margin: 0; min-height: 100vh; background: #101a28; color: #ecf4ff; }
@@ -34,7 +36,7 @@
 </head>
 <body>
   <main>
-    <div class="eyebrow">BYTE BACK · 4단계 내 메모만</div>
+    <div class="eyebrow">BYTE BACK</div>
     <h1>내 자료실</h1>
     <p>모든 메모는 실습을 위해 만든 가상 자료입니다. 실제 개인정보를 적지 마세요.</p>
     <div class="notice">자료 API는 로그인 토큰을 검사하고, 메모마다 소유자를 확인합니다. 다른 사람의 메모는 ID를 알아도 읽거나 고칠 수 없습니다.</div>
@@ -57,6 +59,13 @@
       </div>
       <p id="logout-error" class="error" role="alert"></p>
     </section>
+
+    <section id="device-panel" class="panel" hidden>
+      <h2>기기 승인</h2>
+      <p id="device-status" role="status"></p>
+      <div class="row"><button id="device-register" type="button">기기 승인 요청</button><button id="device-check" type="button">승인된 기기 확인</button></div>
+    </section>
+    <p id="offline-note" role="status" hidden>오프라인입니다. 보호 자료를 보려면 다시 연결하세요.</p>
 
     <!-- 제작 3: 내 메모 추가·수정·삭제 -->
     <section id="notes-panel" hidden>
