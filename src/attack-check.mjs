@@ -17,8 +17,8 @@ function appUrl(config) {
   return app;
 }
 
-async function get(app, path) {
-  return fetch(new URL(path, app), { redirect: 'error', signal: AbortSignal.timeout(10000) });
+async function get(app, path, options = {}) {
+  return fetch(new URL(path, app), { ...options, redirect: 'error', signal: AbortSignal.timeout(10000) });
 }
 
 // 요청 자체가 나가지 못하면 결과를 지어내지 않고 미실행으로 기록합니다.
@@ -314,7 +314,9 @@ async function stepTwelveChecks(config) {
   const { RULE_IDS } = await import('./decider.mjs');
   return [
     await attempt('operations_summary', 'HTTP 200, 규칙 일치, 미실행 상태 구분', async () => {
-      const response = await get(app, '/api/operations');
+      const response = await get(app, '/api/operations', {
+        alephEvidence: { caseId: 'operations_summary', requestKey: 'probe' },
+      });
       if (!response.ok) return `HTTP ${response.status}`;
       const body = await response.json().catch(() => null);
       const policyMatches = body?.policy?.status === 'confirmed' && body.policy.count === RULE_IDS.length
@@ -334,7 +336,9 @@ async function stepTwelveChecks(config) {
       observed: 'not_run',
     },
     await attempt('notes_unauthenticated', '미로그인 메모 요청 HTTP 401', async () => {
-      const response = await get(app, '/api/notes');
+      const response = await get(app, '/api/notes', {
+        alephEvidence: { caseId: 'notes_unauthenticated', requestKey: 'probe' },
+      });
       return `HTTP ${response.status}`;
     }),
   ];
