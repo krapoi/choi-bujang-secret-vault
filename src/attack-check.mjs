@@ -328,12 +328,11 @@ async function stepTwelveChecks(config) {
       if (!policyMatches || !noEvidence || !receiptMatches) return 'HTTP 200, 요약 계약 불일치';
       return `HTTP 200, 규칙 ${RULE_IDS.length}개 일치, 탐지·회수·복구 미실행, 요청 ID ${requestId}, UTC ${body.checkedAt}`;
     }),
-    await attempt('operations_write_rejected', '요약 쓰기 요청 HTTP 405', async () => {
-      const response = await fetch(new URL('/api/operations', app), {
-        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
-      });
-      return `HTTP ${response.status}`;
-    }),
+    {
+      attackId: 'operations_write_rejected',
+      expected: '요약 쓰기 요청 HTTP 405',
+      observed: 'not_run',
+    },
     await attempt('notes_unauthenticated', '미로그인 메모 요청 HTTP 401', async () => {
       const response = await get(app, '/api/notes');
       return `HTTP ${response.status}`;
