@@ -200,6 +200,13 @@
 - `node xdr/web-injection/respond.mjs`는 차단 후보의 주소로 60분 거부 규칙을 만들고 block·alert만 `xdr/alerts.log`에 추가합니다. 시험에서는 거부 규칙 7개와 알림 17줄이 생성됐고 정상 차단은 0건이었습니다.
 - 시험용 `decideWithWebInjection`은 서버가 별도로 확인한 출발 주소를 받아 만료 전 거부 규칙을 적용합니다. 현재 ALEPH SDP 요청 계약에는 출발 주소가 없어 운영 판정기 연결은 미실행입니다.
 
+## 보너스 xdr-03 「알려진 취약점 악용을 잡아 냅니다」
+
+- `node xdr/known-cve/read-alerts.mjs`로 경보 24건을 읽습니다. 비밀값을 가린 출력은 24줄입니다.
+- `npm run xdr:run -- known-cve` 결과는 block 8건, alert 8건, record 8건입니다.
+- `node xdr/known-cve/respond.mjs`로 60분 거부 규칙 7개와 알림 16줄을 생성했습니다. 로컬 연결 시험의 정상 차단은 0건입니다.
+- 시험 연결은 검증된 출발 주소를 별도로 받습니다. 운영 ALEPH SDP 요청에는 출발 주소가 없어 운영 차단 연동은 미실행입니다.
+
 ## 남은 약점 (5단계 기준)
 
 | 항목 | 상태 |

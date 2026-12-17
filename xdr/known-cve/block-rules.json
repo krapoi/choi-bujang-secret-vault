@@ -1,0 +1,98 @@
+{
+  "schema": "choi-bujang.xdr.block-rules.v1",
+  "moduleKey": "known-cve",
+  "rules": [
+    {
+      "ruleId": "xdr.known_cve.block_source",
+      "action": "deny",
+      "srcip": "203.0.113.10",
+      "evidenceAlertIds": [
+        "kc-01",
+        "kc-02"
+      ],
+      "reasons": [
+        "JNDI 원격 조회 표현식"
+      ],
+      "createdAt": "2026-12-17T01:27:01.062Z",
+      "expiresAt": "2026-12-17T02:27:01.062Z"
+    },
+    {
+      "ruleId": "xdr.known_cve.block_source",
+      "action": "deny",
+      "srcip": "198.51.100.16",
+      "evidenceAlertIds": [
+        "kc-03"
+      ],
+      "reasons": [
+        "JNDI 원격 조회 표현식"
+      ],
+      "createdAt": "2026-12-17T01:27:01.062Z",
+      "expiresAt": "2026-12-17T02:27:01.062Z"
+    },
+    {
+      "ruleId": "xdr.known_cve.block_source",
+      "action": "deny",
+      "srcip": "192.0.2.16",
+      "evidenceAlertIds": [
+        "kc-04"
+      ],
+      "reasons": [
+        "JNDI 원격 조회 표현식"
+      ],
+      "createdAt": "2026-12-17T01:27:01.062Z",
+      "expiresAt": "2026-12-17T02:27:01.062Z"
+    },
+    {
+      "ruleId": "xdr.known_cve.block_source",
+      "action": "deny",
+      "srcip": "203.0.113.24",
+      "evidenceAlertIds": [
+        "kc-05"
+      ],
+      "reasons": [
+        "JNDI 원격 조회 표현식"
+      ],
+      "createdAt": "2026-12-17T01:27:01.062Z",
+      "expiresAt": "2026-12-17T02:27:01.062Z"
+    },
+    {
+      "ruleId": "xdr.known_cve.block_source",
+      "action": "deny",
+      "srcip": "198.51.100.24",
+      "evidenceAlertIds": [
+        "kc-06"
+      ],
+      "reasons": [
+        "JNDI 원격 조회 표현식"
+      ],
+      "createdAt": "2026-12-17T01:27:01.062Z",
+      "expiresAt": "2026-12-17T02:27:01.062Z"
+    },
+    {
+      "ruleId": "xdr.known_cve.block_source",
+      "action": "deny",
+      "srcip": "192.0.2.24",
+      "evidenceAlertIds": [
+        "kc-07"
+      ],
+      "reasons": [
+        "JNDI 원격 조회 표현식"
+      ],
+      "createdAt": "2026-12-17T01:27:01.062Z",
+      "expiresAt": "2026-12-17T02:27:01.062Z"
+    },
+    {
+      "ruleId": "xdr.known_cve.block_source",
+      "action": "deny",
+      "srcip": "203.0.113.31",
+      "evidenceAlertIds": [
+        "kc-08"
+      ],
+      "reasons": [
+        "JNDI 원격 조회 표현식"
+      ],
+      "createdAt": "2026-12-17T01:27:01.062Z",
+      "expiresAt": "2026-12-17T02:27:01.062Z"
+    }
+  ]
+}
