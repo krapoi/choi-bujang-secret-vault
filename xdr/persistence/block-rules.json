@@ -1,0 +1,99 @@
+{
+  "schema": "choi-bujang.xdr.block-rules.v1",
+  "moduleKey": "persistence",
+  "rules": [
+    {
+      "ruleId": "xdr.persistence.block_source",
+      "action": "deny",
+      "srcip": "203.0.113.12",
+      "evidenceAlertIds": [
+        "ps-01",
+        "ps-02"
+      ],
+      "reasons": [
+        "비정상 서비스 등록·변경",
+        "낯선 예약 작업"
+      ],
+      "createdAt": "2026-12-17T01:32:48.508Z",
+      "expiresAt": "2026-12-17T02:32:48.508Z"
+    },
+    {
+      "ruleId": "xdr.persistence.block_source",
+      "action": "deny",
+      "srcip": "198.51.100.12",
+      "evidenceAlertIds": [
+        "ps-03"
+      ],
+      "reasons": [
+        "비정상 시작 항목 변경"
+      ],
+      "createdAt": "2026-12-17T01:32:48.508Z",
+      "expiresAt": "2026-12-17T02:32:48.508Z"
+    },
+    {
+      "ruleId": "xdr.persistence.block_source",
+      "action": "deny",
+      "srcip": "192.0.2.12",
+      "evidenceAlertIds": [
+        "ps-04"
+      ],
+      "reasons": [
+        "비정상 서비스 등록·변경"
+      ],
+      "createdAt": "2026-12-17T01:32:48.508Z",
+      "expiresAt": "2026-12-17T02:32:48.508Z"
+    },
+    {
+      "ruleId": "xdr.persistence.block_source",
+      "action": "deny",
+      "srcip": "203.0.113.19",
+      "evidenceAlertIds": [
+        "ps-05"
+      ],
+      "reasons": [
+        "낯선 예약 작업"
+      ],
+      "createdAt": "2026-12-17T01:32:48.508Z",
+      "expiresAt": "2026-12-17T02:32:48.508Z"
+    },
+    {
+      "ruleId": "xdr.persistence.block_source",
+      "action": "deny",
+      "srcip": "198.51.100.19",
+      "evidenceAlertIds": [
+        "ps-06"
+      ],
+      "reasons": [
+        "비정상 서비스 등록·변경"
+      ],
+      "createdAt": "2026-12-17T01:32:48.508Z",
+      "expiresAt": "2026-12-17T02:32:48.508Z"
+    },
+    {
+      "ruleId": "xdr.persistence.block_source",
+      "action": "deny",
+      "srcip": "192.0.2.19",
+      "evidenceAlertIds": [
+        "ps-07"
+      ],
+      "reasons": [
+        "낯선 예약 작업"
+      ],
+      "createdAt": "2026-12-17T01:32:48.508Z",
+      "expiresAt": "2026-12-17T02:32:48.508Z"
+    },
+    {
+      "ruleId": "xdr.persistence.block_source",
+      "action": "deny",
+      "srcip": "203.0.113.33",
+      "evidenceAlertIds": [
+        "ps-08"
+      ],
+      "reasons": [
+        "비정상 서비스 등록·변경"
+      ],
+      "createdAt": "2026-12-17T01:32:48.508Z",
+      "expiresAt": "2026-12-17T02:32:48.508Z"
+    }
+  ]
+}
