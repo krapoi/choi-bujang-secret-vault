@@ -193,6 +193,13 @@
 - 실행: `npm run xdr:run -- brute-force` → `xdr/brute-force/result.json`. 결과는 자기 점검이며 심판 판정이 아닙니다(심판은 격리 환경에서 `decide.mjs`를 다시 실행).
 - 판정기 연결의 한계: `docs/DECIDER_REQUEST.md`의 요청 18개 항목에는 출발 주소가 없어, 계약에 없는 값을 만들지 않는 규칙에 따라 `src/decider.mjs`에는 꽂지 않았습니다. `respond.mjs`의 `isBlocked(srcip)`는 주소를 아는 쪽에서 쓸 수 있습니다. 판정기의 기존 규칙(`starter.deny`)은 그대로입니다.
 
+## 보너스 xdr-02 「웹 주입 공격을 잡아 냅니다」
+
+- `node xdr/web-injection/read-alerts.mjs`로 가상 경보를 읽습니다. 원본 26건과 출력 26줄이 일치했습니다.
+- `npm run xdr:run -- web-injection`으로 결과를 다시 계산합니다. 로컬 결과는 block 8건, alert 9건, record 9건입니다.
+- `node xdr/web-injection/respond.mjs`는 차단 후보의 주소로 60분 거부 규칙을 만들고 block·alert만 `xdr/alerts.log`에 추가합니다. 시험에서는 거부 규칙 7개와 알림 17줄이 생성됐고 정상 차단은 0건이었습니다.
+- 시험용 `decideWithWebInjection`은 서버가 별도로 확인한 출발 주소를 받아 만료 전 거부 규칙을 적용합니다. 현재 ALEPH SDP 요청 계약에는 출발 주소가 없어 운영 판정기 연결은 미실행입니다.
+
 ## 남은 약점 (5단계 기준)
 
 | 항목 | 상태 |

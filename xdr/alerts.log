@@ -17,3 +17,20 @@
 2026-12-08T01:49:51.857Z | ALERT | bf-17 | src=192.0.2.52 | user=user06 | confidence=0.50 | 근거 패턴(약함): 같은 주소의 짧은 시간 로그인 실패 연속 (T1110.001)
 2026-12-08T01:49:51.857Z | ALERT | bf-18 | src=198.51.100.52 | user=user07 | confidence=0.55 | 근거 패턴(약함): 같은 주소의 짧은 시간 로그인 실패 연속 (T1110.001)
 2026-12-08T01:49:51.857Z | ALERT | bf-19 | src=203.0.113.52 | user=user08 | confidence=0.50 | 근거 패턴(약함): 같은 주소의 짧은 시간 로그인 실패 연속 (T1110.001)
+2026-12-17T01:20:14.340Z | BLOCK | wi-01 | confidence=0.90 | SQL 구문 주입
+2026-12-17T01:20:14.340Z | BLOCK | wi-02 | confidence=0.90 | 스크립트 삽입
+2026-12-17T01:20:14.340Z | BLOCK | wi-03 | confidence=0.90 | 경로 이탈
+2026-12-17T01:20:14.340Z | BLOCK | wi-04 | confidence=0.90 | SQL 구문 주입
+2026-12-17T01:20:14.340Z | BLOCK | wi-05 | confidence=0.90 | SQL 구문 주입
+2026-12-17T01:20:14.340Z | BLOCK | wi-06 | confidence=0.90 | 명령 구분자 삽입
+2026-12-17T01:20:14.340Z | BLOCK | wi-07 | confidence=0.90 | 경로 이탈
+2026-12-17T01:20:14.340Z | BLOCK | wi-08 | confidence=0.90 | SQL 구문 주입
+2026-12-17T01:20:14.340Z | ALERT | wi-09 | confidence=0.55 | 단발 주입 의심 신호
+2026-12-17T01:20:14.340Z | ALERT | wi-10 | confidence=0.55 | SQL 구문 주입
+2026-12-17T01:20:14.340Z | ALERT | wi-11 | confidence=0.55 | 스크립트 삽입
+2026-12-17T01:20:14.340Z | ALERT | wi-12 | confidence=0.55 | 경로 이탈
+2026-12-17T01:20:14.340Z | ALERT | wi-13 | confidence=0.55 | 단발 주입 의심 신호
+2026-12-17T01:20:14.340Z | ALERT | wi-14 | confidence=0.55 | SQL 구문 주입
+2026-12-17T01:20:14.340Z | ALERT | wi-15 | confidence=0.55 | 단발 주입 의심 신호
+2026-12-17T01:20:14.340Z | ALERT | wi-16 | confidence=0.55 | 단발 주입 의심 신호
+2026-12-17T01:20:14.340Z | ALERT | wi-17 | confidence=0.55 | 명령 구분자 삽입
