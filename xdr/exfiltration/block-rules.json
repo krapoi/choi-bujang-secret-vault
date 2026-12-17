@@ -1,0 +1,124 @@
+{
+  "schema": "choi-bujang.xdr.block-rules.v1",
+  "moduleKey": "exfiltration",
+  "rules": [
+    {
+      "ruleId": "xdr.exfiltration.block_source",
+      "action": "deny",
+      "srcip": "192.0.2.20",
+      "evidenceAlertIds": [
+        "ex-01",
+        "ex-02"
+      ],
+      "reasons": [
+        "생소한 목적지로 대량 반출"
+      ],
+      "createdAt": "2026-12-17T02:08:33.266Z",
+      "expiresAt": "2026-12-17T03:08:33.266Z"
+    },
+    {
+      "ruleId": "xdr.exfiltration.block_source",
+      "action": "deny",
+      "srcip": "198.51.100.20",
+      "evidenceAlertIds": [
+        "ex-03"
+      ],
+      "reasons": [
+        "대량 반복 전송 또는 이례적 야간 전송"
+      ],
+      "createdAt": "2026-12-17T02:08:33.266Z",
+      "expiresAt": "2026-12-17T03:08:33.266Z"
+    },
+    {
+      "ruleId": "xdr.exfiltration.block_source",
+      "action": "deny",
+      "srcip": "203.0.113.20",
+      "evidenceAlertIds": [
+        "ex-04"
+      ],
+      "reasons": [
+        "명령 통로 또는 비정상 포트의 자료 전송"
+      ],
+      "createdAt": "2026-12-17T02:08:33.266Z",
+      "expiresAt": "2026-12-17T03:08:33.266Z"
+    },
+    {
+      "ruleId": "xdr.exfiltration.block_source",
+      "action": "deny",
+      "srcip": "192.0.2.25",
+      "evidenceAlertIds": [
+        "ex-05"
+      ],
+      "reasons": [
+        "생소한 목적지로 대량 반출"
+      ],
+      "createdAt": "2026-12-17T02:08:33.266Z",
+      "expiresAt": "2026-12-17T03:08:33.266Z"
+    },
+    {
+      "ruleId": "xdr.exfiltration.block_source",
+      "action": "deny",
+      "srcip": "198.51.100.25",
+      "evidenceAlertIds": [
+        "ex-06"
+      ],
+      "reasons": [
+        "대량 반복 전송 또는 이례적 야간 전송"
+      ],
+      "createdAt": "2026-12-17T02:08:33.266Z",
+      "expiresAt": "2026-12-17T03:08:33.266Z"
+    },
+    {
+      "ruleId": "xdr.exfiltration.block_source",
+      "action": "deny",
+      "srcip": "203.0.113.25",
+      "evidenceAlertIds": [
+        "ex-07"
+      ],
+      "reasons": [
+        "생소한 목적지로 대량 반출"
+      ],
+      "createdAt": "2026-12-17T02:08:33.266Z",
+      "expiresAt": "2026-12-17T03:08:33.266Z"
+    },
+    {
+      "ruleId": "xdr.exfiltration.block_source",
+      "action": "deny",
+      "srcip": "192.0.2.26",
+      "evidenceAlertIds": [
+        "ex-08"
+      ],
+      "reasons": [
+        "생소한 목적지로 대량 반출"
+      ],
+      "createdAt": "2026-12-17T02:08:33.266Z",
+      "expiresAt": "2026-12-17T03:08:33.266Z"
+    },
+    {
+      "ruleId": "xdr.exfiltration.block_source",
+      "action": "deny",
+      "srcip": "198.51.100.26",
+      "evidenceAlertIds": [
+        "ex-09"
+      ],
+      "reasons": [
+        "생소한 목적지로 대량 반출"
+      ],
+      "createdAt": "2026-12-17T02:08:33.266Z",
+      "expiresAt": "2026-12-17T03:08:33.266Z"
+    },
+    {
+      "ruleId": "xdr.exfiltration.block_source",
+      "action": "deny",
+      "srcip": "203.0.113.26",
+      "evidenceAlertIds": [
+        "ex-10"
+      ],
+      "reasons": [
+        "생소한 목적지로 대량 반출"
+      ],
+      "createdAt": "2026-12-17T02:08:33.266Z",
+      "expiresAt": "2026-12-17T03:08:33.266Z"
+    }
+  ]
+}
