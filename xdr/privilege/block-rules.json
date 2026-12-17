@@ -1,0 +1,112 @@
+{
+  "schema": "choi-bujang.xdr.block-rules.v1",
+  "moduleKey": "privilege",
+  "rules": [
+    {
+      "ruleId": "xdr.privilege.block_source",
+      "action": "deny",
+      "srcip": "203.0.113.11",
+      "evidenceAlertIds": [
+        "pv-01",
+        "pv-02"
+      ],
+      "reasons": [
+        "관리자 그룹 변경",
+        "예상 밖 관리자 명령"
+      ],
+      "createdAt": "2026-12-17T01:39:38.401Z",
+      "expiresAt": "2026-12-17T02:39:38.401Z"
+    },
+    {
+      "ruleId": "xdr.privilege.block_source",
+      "action": "deny",
+      "srcip": "198.51.100.11",
+      "evidenceAlertIds": [
+        "pv-03"
+      ],
+      "reasons": [
+        "예상 밖 관리자 명령"
+      ],
+      "createdAt": "2026-12-17T01:39:38.401Z",
+      "expiresAt": "2026-12-17T02:39:38.401Z"
+    },
+    {
+      "ruleId": "xdr.privilege.block_source",
+      "action": "deny",
+      "srcip": "192.0.2.11",
+      "evidenceAlertIds": [
+        "pv-04"
+      ],
+      "reasons": [
+        "관리자 그룹 변경"
+      ],
+      "createdAt": "2026-12-17T01:39:38.401Z",
+      "expiresAt": "2026-12-17T02:39:38.401Z"
+    },
+    {
+      "ruleId": "xdr.privilege.block_source",
+      "action": "deny",
+      "srcip": "203.0.113.17",
+      "evidenceAlertIds": [
+        "pv-05"
+      ],
+      "reasons": [
+        "관리자 그룹 변경"
+      ],
+      "createdAt": "2026-12-17T01:39:38.401Z",
+      "expiresAt": "2026-12-17T02:39:38.401Z"
+    },
+    {
+      "ruleId": "xdr.privilege.block_source",
+      "action": "deny",
+      "srcip": "198.51.100.17",
+      "evidenceAlertIds": [
+        "pv-06"
+      ],
+      "reasons": [
+        "비정상 접속 맥락의 관리자 권한"
+      ],
+      "createdAt": "2026-12-17T01:39:38.401Z",
+      "expiresAt": "2026-12-17T02:39:38.401Z"
+    },
+    {
+      "ruleId": "xdr.privilege.block_source",
+      "action": "deny",
+      "srcip": "192.0.2.17",
+      "evidenceAlertIds": [
+        "pv-07"
+      ],
+      "reasons": [
+        "관리자 그룹 변경"
+      ],
+      "createdAt": "2026-12-17T01:39:38.401Z",
+      "expiresAt": "2026-12-17T02:39:38.401Z"
+    },
+    {
+      "ruleId": "xdr.privilege.block_source",
+      "action": "deny",
+      "srcip": "203.0.113.27",
+      "evidenceAlertIds": [
+        "pv-08"
+      ],
+      "reasons": [
+        "예상 밖 관리자 명령"
+      ],
+      "createdAt": "2026-12-17T01:39:38.401Z",
+      "expiresAt": "2026-12-17T02:39:38.401Z"
+    },
+    {
+      "ruleId": "xdr.privilege.block_source",
+      "action": "deny",
+      "srcip": "198.51.100.27",
+      "evidenceAlertIds": [
+        "pv-09"
+      ],
+      "reasons": [
+        "관리자 그룹 변경"
+      ],
+      "createdAt": "2026-12-17T01:39:38.401Z",
+      "expiresAt": "2026-12-17T02:39:38.401Z"
+    }
+  ]
+}
