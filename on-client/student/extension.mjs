@@ -145,6 +145,100 @@ function renderList(title, resource, kind, emptyText) {
   return section(title, resource, make('ul', { className: 'plain-list' }, items));
 }
 
+// ---------- 14단계 · renderDecision ----------
+// 입력: { status, mode, data?, error?, appId } — status: idle·loading·ok·error
+// data: { appId, decision, reason, checkedAt }, decision: allow·deny·challenge·unknown
+// allow 는 정책상 접근 허용이며 실제 앱 접속 성공을 보장하지 않습니다.
+// challenge 는 이 화면이 추가 인증을 대신 수행한다는 뜻이 아닙니다.
+// 전체 업무 앱 권한 목록을 조회하는 기능이 아닙니다.
+
+const DECISION_INFO = Object.freeze({
+  allow: { label: '접근 허용', note: '정책상 이 앱 접근이 허용되었습니다. 실제 앱 접속 성공을 보장하지는 않습니다.' },
+  deny: { label: '접근 거부', note: '정책에 따라 이 앱 접근이 거부되었습니다.' },
+  challenge: { label: '추가 인증 또는 확인 필요', note: '추가 인증 또는 확인이 필요합니다. 이 화면은 추가 인증을 대신 수행하지 않습니다.' },
+  unknown: { label: '판정 확인 불가', note: '서버가 판정을 확인하지 못했습니다. 접근이 허용된 것이 아니므로 허용으로 간주하지 마세요.' },
+});
+
+// 판정마다 다른 글자 표지를 붙여 색상만으로 구분하지 않게 합니다. 색은 제공 CSS 의 decision-* 클래스를 씁니다.
+const DECISION_MARK = Object.freeze({ allow: '[허용]', deny: '[거부]', challenge: '[추가 확인]', unknown: '[확인 불가]' });
+
+function formatCheckedAt(value) {
+  if (!isText(value)) return '판정 시각 정보 없음';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return `판정 시각 확인 불가 (받은 값: ${value})`;
+  return `${date.toLocaleString('ko-KR')} (${value})`;
+}
+
+function decisionFrame(code, children) {
+  return make('div', { attrs: { 'data-decision': code } }, children);
+}
+
+function kvList(rows) {
+  return make('dl', { className: 'kv' }, rows.flatMap(([label, value]) => [make('dt', { text: label }), make('dd', { text: value })]));
+}
+
+function renderDecisionView(input = {}) {
+  const resource = isObject(input) ? input : {};
+  const appId = isText(resource.appId) ? resource.appId : null;
+  const appText = appId ?? '확인 불가';
+
+  if (resource.status === 'idle' || resource.status === undefined) {
+    return decisionFrame('none', [
+      stateLine('empty', '업무 앱 목록에서 앱을 골라 「접속 요청」을 누르세요. 요청 전이라 아직 판정이 없습니다.'),
+    ]);
+  }
+
+  if (resource.status === 'loading') {
+    return decisionFrame('pending', [
+      modeNotice(resource),
+      stateLine('loading', `판정 확인 중 · 대상 앱: ${appText}`),
+    ]);
+  }
+
+  if (resource.status === 'error') {
+    const error = isObject(resource.error) ? resource.error : {};
+    const unverified = UNVERIFIED_CODES.includes(error.code);
+    const message = isText(error.message) ? error.message : '서버 메시지 없음';
+    return decisionFrame(unverified ? 'unverified' : 'request-failed', [
+      modeNotice(resource),
+      make('p', { className: 'decision decision-failed' }, [
+        make('strong', { text: unverified ? '[응답 확인 불가] 판정 응답을 확인하지 못했습니다' : '[요청 실패] 판정을 받지 못했습니다' }),
+        document.createTextNode(` · 대상 앱: ${appText}`),
+      ]),
+      stateLine('error', `${unverified ? '응답 확인 불가' : '요청 실패'}: ${message}`),
+      make('p', { className: 'muted', text: '이 결과는 접근 거부 판정이 아닙니다. 판정을 받지 못했으므로 접근이 허용된 것도 아닙니다. 필요하면 다시 요청하세요.' }),
+    ]);
+  }
+
+  if (resource.status !== 'ok') {
+    return decisionFrame('unknown', [
+      modeNotice(resource),
+      stateLine('empty', '판정 확인 불가(unknown): 알 수 없는 요청 상태입니다. 허용으로 간주하지 마세요.'),
+    ]);
+  }
+
+  const data = isObject(resource.data) ? resource.data : {};
+  const raw = data.decision;
+  const known = Object.hasOwn(DECISION_INFO, raw);
+  const code = known ? raw : 'unknown';
+  const info = DECISION_INFO[code];
+  const targetApp = isText(data.appId) ? data.appId : appText;
+  return decisionFrame(code, [
+    modeNotice(resource),
+    make('p', { className: `decision decision-${code}` }, [
+      make('strong', { text: `${DECISION_MARK[code]} ${info.label}(${code})` }),
+      document.createTextNode(` · 대상 앱: ${targetApp}`),
+    ]),
+    make('p', { text: info.note }),
+    known ? null : make('p', { className: 'muted', text: `목록에 없는 판정값을 받아 확인 불가로 처리했습니다. 받은 값: ${raw === undefined ? '없음' : String(raw)}` }),
+    kvList([
+      ['판정', `${info.label}(${code})`],
+      ['판정 이유', isText(data.reason) ? data.reason : '판정 이유 정보 없음'],
+      ['판정 시각', formatCheckedAt(data.checkedAt)],
+    ]),
+  ]);
+}
+
 export function createStudentView() {
   return {
     renderIdentity({ me, devices, sessions } = {}) {
@@ -154,7 +248,9 @@ export function createStudentView() {
         renderList({ key: 'sessions', text: '내 세션' }, sessions, 'session', '표시할 세션이 없습니다.'),
       ]);
     },
-    renderDecision() { return '학생 구현 대기: 서버의 판정과 이유를 연결하세요.'; },
+    renderDecision(input) {
+      return renderDecisionView(input);
+    },
     renderEvents() { return '학생 구현 대기: 본인 접속·XDR 기록을 연결하세요.'; },
     renderStatus() { return '학생 구현 대기: 기기·세션·알림과 연결 점검 상태를 구분하세요.'; },
     renderVulnerabilities() { return '학생 구현 대기: 정확한 설치 버전·OSV 출처·조회 시각·부분 결과·조회 실패를 구분하세요.'; },
