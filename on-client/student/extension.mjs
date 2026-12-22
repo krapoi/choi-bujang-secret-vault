@@ -773,6 +773,92 @@ function renderExplanationView(input = {}) {
   ]);
 }
 
+// ---------- 19단계 · renderAction ----------
+// 입력: { status, event, actionId, target, receipt, observation, message, confirmationExpiresAt?, error? }
+// status: idle·loading·executing·prepared·pending·succeeded·denied·failed·unknown·error·expired
+// 학생 코드는 조치 버튼·POST 요청·확인 티켓을 만들거나 저장하지 않습니다. 제공 화면의 버튼만 씁니다.
+// 접수 응답(ACK, pending)은 효과가 아닙니다. succeeded 이면서 observation.effectApplied === true 일 때만 효과 확인으로 표시합니다.
+// 보안 조치를 실제로 처리하는 연동 시스템 연결은 아직 준비되지 않았습니다.
+
+const RECHECK_BUTTON = '「연동 시스템 결과만 재조회」(시작 틀 0.2.21 화면에서는 「원천 결과만 재조회」)';
+const ACTION_STATUS_INFO = Object.freeze({
+  idle: { label: '아직 미실행(idle)', note: '조치를 준비하거나 실행하지 않았습니다.', level: 'none' },
+  loading: { label: '조치 준비 또는 결과 조회 중(loading) · 완료 아님', note: '연동 시스템에 확인하는 중입니다. 결과는 아직 확인되지 않았습니다.', level: 'wait' },
+  prepared: { label: '준비됨·미실행(prepared)', note: '조치를 준비만 했고 실행하지 않았습니다. 아래 사건·근거·조치·실제 대상·확인 기한을 읽은 뒤, 집행하려면 제공 화면의 「대상과 조치를 확인했으며 집행합니다」를 직접 누르세요.', level: 'wait' },
+  executing: { label: '서버에 전달 중(executing) · 완료 아님', note: '사람 확인 뒤 서버에 전달하는 중입니다. 결과가 아직 없습니다.', level: 'wait' },
+  pending: { label: '서버 접수·처리 중(pending) · 완료 아님', note: `서버가 요청을 받았다는 응답(ACK)일 뿐이며 효과가 확인된 것이 아닙니다. 결과는 ${RECHECK_BUTTON}를 직접 눌러 확인하세요.`, level: 'wait' },
+  succeeded: { label: '효과 확인(succeeded)', note: '연동 시스템이 조치 효과를 관측했습니다(effectApplied: true).', level: 'ok' },
+  denied: { label: '거절(denied)', note: '연동 시스템이 이 조치를 거절했습니다. 효과는 적용되지 않았습니다.', level: 'bad' },
+  failed: { label: '실패(failed)', note: '연동 시스템이 조치 처리에 실패했다고 알렸습니다.', level: 'bad' },
+  unknown: { label: '결과 불명(unknown) · 효과 없음으로 판단 금지', note: `성공으로도, 효과 없음으로도 판단하지 마세요. 다시 집행하지 말고 ${RECHECK_BUTTON}를 직접 눌러 결과만 재조회하세요.`, level: 'unknown' },
+  expired: { label: '확인 기한 지남(expired) · 다시 준비 필요', note: '이번 준비로는 집행할 수 없습니다. AI 설명의 「<조치> 조치 준비」를 다시 눌러 대상과 기한을 새로 확인하세요.', level: 'bad' },
+  error: { label: '요청 처리 안 됨(error)', note: '요청이 처리되지 않았습니다. 아래 원인을 확인하세요.', level: 'bad' },
+});
+
+function renderActionView(input = {}) {
+  const s = isObject(input) ? input : {};
+  const rawStatus = isText(s.status) ? s.status : 'unknown';
+  const event = isObject(s.event) ? s.event : null;
+  const target = isObject(s.target) ? s.target : null;
+  const receipt = isObject(s.receipt) ? s.receipt : null;
+  const observation = isObject(s.observation) ? s.observation : null;
+  const effectConfirmed = rawStatus === 'succeeded' && observation !== null && observation.effectApplied === true;
+
+  // succeeded 인데 효과 관측이 없으면 결과 불명으로 처리합니다. 목록에 없는 status 도 결과 불명입니다.
+  let status = Object.hasOwn(ACTION_STATUS_INFO, rawStatus) ? rawStatus : 'unknown';
+  if (status === 'succeeded' && !effectConfirmed) status = 'unknown';
+  const info = ACTION_STATUS_INFO[status];
+
+  const attrs = { 'data-student-action-state': status };
+  if (event && isText(event.id)) attrs['data-student-action-event'] = event.id;
+  if (receipt && isText(receipt.requestId)) attrs['data-student-action-request'] = receipt.requestId;
+
+  const rows = [];
+  if (event && isText(event.id)) rows.push(['현재 사건 ID', event.id]);
+  if (event && Array.isArray(event.evidence)) {
+    const ids = event.evidence.filter(isObject).map((row) => row.id).filter(isText);
+    rows.push(['근거 ID', ids.length ? ids.join(', ') : '없음']);
+  }
+  if (isText(s.actionId)) rows.push(['조치(actionId)', s.actionId]);
+  if (target) {
+    rows.push(['실제 대상(target.id)', isText(target.id) ? target.id : '확인 불가']);
+    rows.push(['대상 세대(target.generation)', Number.isSafeInteger(target.generation) ? String(target.generation) : '확인 불가']);
+  }
+  if (receipt) {
+    if (isText(receipt.requestId)) rows.push(['요청 ID(requestId)', receipt.requestId]);
+    rows.push(['영수증 ID(receiptId)', isText(receipt.receiptId) ? receipt.receiptId : '확인 불가']);
+    rows.push(['버전(version)', Number.isSafeInteger(receipt.version) ? String(receipt.version) : '확인 불가']);
+    if (typeof receipt.replayed === 'boolean') rows.push(['재전송 응답(replayed)', receipt.replayed ? 'true: 같은 요청의 기존 결과이며 새로 집행하지 않았습니다' : 'false']);
+  }
+  if ((status === 'prepared' || status === 'expired') && isText(s.confirmationExpiresAt)) {
+    rows.push(['사람 확인 기한(confirmationExpiresAt)', formatCheckedAt(s.confirmationExpiresAt)]);
+  }
+  if (observation) {
+    rows.push(['관측 시각(observedAt)', isText(observation.observedAt) ? formatCheckedAt(observation.observedAt) : '확인 불가']);
+    rows.push(['효과 적용(effectApplied)', observation.effectApplied === true ? 'true' : observation.effectApplied === false ? 'false' : '확인 불가']);
+  }
+
+  const err = isObject(s.error) ? s.error : null;
+  const markText = { denied: '[거절]', failed: '[실패]', expired: '[기한 지남]', error: '[처리 안 됨]' }[status]
+    ?? { none: '[미실행]', wait: '[완료 아님]', ok: '[효과 확인]', unknown: '[결과 불명]' }[info.level];
+  return make('div', { attrs }, [
+    make('p', { className: effectConfirmed ? 'decision decision-allow' : 'decision decision-failed' }, [make('strong', { text: `${markText} ${info.label}` })]),
+    make('p', { text: info.note }),
+    rawStatus === 'succeeded' && !effectConfirmed
+      ? make('p', { className: 'state state-error', text: 'succeeded 로 받았지만 effectApplied: true 관측이 없어 효과 확인으로 표시하지 않습니다.' })
+      : null,
+    rows.length ? kvList(rows) : null,
+    effectConfirmed ? make('p', { text: `효과 확인(succeeded) · 관측 시각 ${observation.observedAt} · effectApplied: true · receiptId ${receipt && isText(receipt.receiptId) ? receipt.receiptId : '확인 불가'}` }) : null,
+    receipt && receipt.superseded === true ? make('p', { className: 'muted', text: '이전 조회 결과는 최신 결과를 대신하지 않습니다(superseded). 결과만 다시 조회하세요.' }) : null,
+    err ? stateLine('error', `${safeCode(err.code)}: ${safeText(err.message) ?? '서버 메시지 없음'}`) : null,
+    isText(s.message) && !err ? make('p', { className: 'muted', text: `제공 화면 메시지: ${safeText(s.message)}` }) : null,
+    status === 'idle'
+      ? make('p', { className: 'muted', text: '지금 기록은 연동 시스템이 지원하는 조치가 없어(supportedActions 빈 배열) 「조치 준비」 버튼이 나오지 않는 것이 정상입니다. 보안 조치를 실제로 처리하는 연동 시스템 연결은 아직 준비되지 않았습니다.' })
+      : null,
+    make('p', { className: 'muted', text: '이 칸에는 버튼이 없습니다. 준비·집행·재조회는 제공 화면의 버튼을 직접 누르세요. 확인 번호(티켓)는 이 칸에 전달되지 않으며 만들거나 저장하지 않습니다. 「조치 화면 취소」는 이미 서버에 전달된 조치 효과를 되돌리지 않습니다.' }),
+  ]);
+}
+
 function renderEventsView(input = {}) {
   const resource = isObject(input) ? input : {};
   const scopeNote = make('p', {
@@ -888,6 +974,8 @@ export function createStudentView() {
     renderExplanation(input) {
       return renderExplanationView(input);
     },
-    renderAction() { return '학생 구현 대기: 현재 사건·조치·실제 대상·사람 확인·ACK와 원천 효과·unknown을 구분하세요.'; },
+    renderAction(input) {
+      return renderActionView(input);
+    },
   };
 }
