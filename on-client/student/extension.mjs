@@ -352,12 +352,183 @@ function eventDetail(event) {
       ...row('세션 상태(session)', stateValue('session', state.session)),
       ...row('기기 상태(device)', stateValue('device', state.device)),
     ]),
-    make('p', {
-      className: 'muted',
-      text: actions.length === 0
-        ? '지원 조치: 없음(빈 배열). 조치 버튼을 만들지 않습니다.'
-        : `지원 조치 값: ${actions.join(', ')} — 이 화면에서는 조치 버튼을 만들지 않고 실행하지 않습니다.`,
+    unsupportedActions(actions),
+  ]);
+}
+
+// 16단계: 연결되지 않은 조치가 넘어온 경우에만 「<action> 미지원」 비활성 버튼을 둡니다.
+// 버튼은 disabled 이고 클릭 처리기가 없어 어떤 요청도 보내지 않습니다. 빈 배열이면 버튼을 만들지 않습니다.
+function unsupportedActions(actions) {
+  const list = actions.filter(isText);
+  if (list.length === 0) return make('p', { className: 'muted', text: '조치: 없음. 조치 버튼을 만들지 않습니다.' });
+  return make('div', { attrs: { 'data-student-unsupported-actions': '' } }, [
+    make('h4', { text: '조치(아직 지원하지 않음)' }),
+    make('p', { text: '아래 조치는 아직 지원하지 않습니다. 조치 실행 연결은 준비 중이며, 버튼을 눌러도 요청을 보내지 않고 아무 조치도 실행되지 않습니다.' }),
+    make('div', {}, list.map((action) => {
+      const button = make('button', { className: 'btn', text: `${action} 미지원`, attrs: { type: 'button', disabled: '', 'data-student-unsupported-action': action } });
+      button.style.marginRight = '8px';
+      return button;
+    })),
+  ]);
+}
+
+// ---------- 16단계 · renderStatus ----------
+// 입력: { devices, sessions, notifications, diagnostics, mode }
+// devices·sessions·diagnostics: { status, mode, data?, error? }, notifications: [{ resource, code, message }]
+// 진단 정보는 제공 화면이 조회해 넘겨 줍니다. 학생 코드는 /api/diagnostics 를 직접 호출하지 않습니다.
+// 다시 시도는 사용자가 위쪽 「다시 불러오기」 버튼을 직접 누를 때만 일어납니다. 자동으로 다시 요청하지 않습니다.
+
+const RESOURCE_LABELS = Object.freeze({
+  me: '로그인 정보', apps: '업무 앱', events: '보안 기록', devices: '등록 기기', sessions: '세션',
+  access: '접속 판정', diagnostics: '도움정보', vulnerabilities: '취약점 정보', aiConnection: 'AI 연결',
+});
+const TIMEOUT_CODES = Object.freeze(['TIMEOUT', 'REQUEST_TIMEOUT', 'ENGINE_TIMEOUT', 'WB_CLCO_TIMEOUT']);
+const SAFE_CODE = /^[A-Za-z0-9._:-]{1,64}$/;
+// 화면·복사 값에 열쇠·토큰 형태가 섞이면 가립니다.
+const SECRET_LIKE = /(?:Bearer\s+\S+|sk-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{8,}|AKIA[0-9A-Z]{12,}|eyJ[A-Za-z0-9_-]{10,}\.|-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:api[_ -]?key|authorization|password|secret|token|비밀번호|토큰)\s*[:=]\s*\S+)/i;
+const RETRY_HINT = '다시 시도는 위쪽 「다시 불러오기」 버튼을 직접 누르세요. 자동으로 다시 요청하지 않습니다.';
+
+// 받침 유무에 맞춰 을/를을 붙입니다(예: 등록 기기를, 세션을).
+function withObject(word) {
+  const last = word.charCodeAt(word.length - 1);
+  if (last < 0xac00 || last > 0xd7a3) return `${word}을(를)`;
+  return `${word}${(last - 0xac00) % 28 === 0 ? '를' : '을'}`;
+}
+
+const safeText = (value) => (isText(value) ? (SECRET_LIKE.test(value) ? '[비밀로 보이는 값이라 가림]' : value) : null);
+const safeCode = (value) => (typeof value === 'string' && SAFE_CODE.test(value) ? value : '확인 불가');
+const resourceText = (value) => {
+  const code = safeCode(value);
+  return Object.hasOwn(RESOURCE_LABELS, code) ? `${RESOURCE_LABELS[code]}(${code})` : code;
+};
+
+function failureLines(subject, resource, retryHint) {
+  const error = isObject(resource.error) ? resource.error : {};
+  const code = safeCode(error.code);
+  const message = safeText(error.message) ?? '서버 메시지 없음';
+  const head = TIMEOUT_CODES.includes(code)
+    ? `${withObject(subject)} 불러오지 못했습니다(시간 초과)`
+    : UNVERIFIED_CODES.includes(code) ? `${subject} 확인 불가(응답 형식 불일치)` : `${withObject(subject)} 불러오지 못했습니다`;
+  return [
+    stateLine('error', `${head}: ${message} [코드 ${code}]`),
+    make('p', { className: 'muted', text: retryHint }),
+  ];
+}
+
+function statusSection(key, title, children) {
+  const node = make('section', { attrs: { 'data-student-status-part': key } }, [make('h3', { text: title }), ...children]);
+  node.style.marginTop = '16px';
+  return node;
+}
+
+function listSection({ key, title, subject, resource, scope, emptyText, rowText }) {
+  const res = isObject(resource) ? resource : {};
+  const head = [modeNotice(res), make('p', { className: 'muted', text: scope })];
+  if (!isObject(resource) || res.status === 'loading' || res.status === 'idle' || res.status === undefined) {
+    return statusSection(key, title, [...head, stateLine('loading', `${withObject(subject)} 불러오는 중`)]);
+  }
+  if (res.status === 'error') return statusSection(key, title, [...head, ...failureLines(subject, res, RETRY_HINT)]);
+  if (res.status !== 'ok' || !Array.isArray(res.data)) {
+    return statusSection(key, title, [...head, stateLine('error', `${subject} 확인 불가: 받은 자료 형식을 확인하지 못했습니다.`), make('p', { className: 'muted', text: RETRY_HINT })]);
+  }
+  if (res.data.length === 0) return statusSection(key, title, [...head, stateLine('empty', emptyText)]);
+  return statusSection(key, title, [
+    ...head,
+    make('p', { text: `${res.data.length}건` }),
+    make('ul', { className: 'plain-list' }, res.data.map((item) => make('li', {}, rowText(isObject(item) ? item : {})))),
+  ]);
+}
+
+function notificationSection(notifications) {
+  const list = Array.isArray(notifications) ? notifications.filter(isObject) : [];
+  if (list.length === 0) return statusSection('notifications', '알림', [stateLine('empty', '주의할 알림이 없습니다.')]);
+  return statusSection('notifications', `알림 (${list.length}건)`, [
+    make('ul', { className: 'plain-list' }, list.map((item) => make('li', { attrs: { 'data-student-notification': safeCode(item.resource) } }, [
+      make('p', { className: 'item-title', text: `자료: ${resourceText(item.resource)}` }),
+      make('p', { text: `코드: ${safeCode(item.code)}` }),
+      make('p', { text: `내용: ${safeText(item.message) ?? '메시지 없음'}` }),
+    ]))),
+  ]);
+}
+
+// 진단 결과에서 정해진 여섯 값만 꺼냅니다. 그 밖의 값(ai 설정 등)은 화면에도 복사 값에도 넣지 않습니다.
+function pickDiagnostics(data) {
+  const d = isObject(data) ? data : {};
+  const engine = isObject(d.engine) ? d.engine : {};
+  return [
+    ['requestId', safeText(d.requestId)],
+    ['component', safeText(d.component)],
+    ['version', safeText(d.version)],
+    ['checkedAt', safeText(d.checkedAt)],
+    ['engine.mode', safeText(engine.mode)],
+    ['engine.code', typeof engine.code === 'string' ? safeCode(engine.code) : null],
+  ].map(([name, value]) => [name, value ?? '확인 불가']);
+}
+
+function diagnosticsSection(diagnostics) {
+  const res = isObject(diagnostics) ? diagnostics : {};
+  const copyStatus = make('p', { className: 'muted', attrs: { role: 'status' } });
+  const copyButton = make('button', { className: 'btn', text: '도움정보 복사', attrs: { type: 'button' } });
+  const intro = make('p', {
+    className: 'muted',
+    text: '「도움정보 복사」는 도움을 요청할 때 전달할 진단 값을 클립보드에 복사합니다. 아래 여섯 값만 복사하며 API 키·인증 토큰·비밀번호는 포함하지 않습니다. 버튼을 누를 때만 복사하고 어디에도 전송하지 않습니다.',
+  });
+  let body;
+  let fields = null;
+  if (res.status === 'ok') {
+    fields = pickDiagnostics(res.data);
+    body = [make('dl', { className: 'kv' }, fields.flatMap(([name, value]) => [make('dt', { text: name }), make('dd', { text: value })]))];
+  } else if (res.status === 'loading') {
+    body = [stateLine('loading', '도움정보를 불러오는 중')];
+  } else if (res.status === 'error') {
+    body = failureLines('도움정보', res, '다시 시도는 위쪽 「도움정보 불러오기」 버튼을 직접 누르세요. 자동으로 다시 요청하지 않습니다.');
+  } else {
+    body = [stateLine('empty', '도움정보를 아직 불러오지 않았습니다. 위쪽 「도움정보 불러오기」 버튼을 직접 누르면 여기에 표시됩니다.')];
+  }
+  if (fields) {
+    const text = fields.map(([name, value]) => `${name}: ${value}`).join('\n');
+    copyButton.addEventListener('click', async () => {
+      try {
+        if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') throw new Error('clipboard unavailable');
+        await navigator.clipboard.writeText(text);
+        copyStatus.textContent = '도움정보 여섯 값을 클립보드에 복사했습니다. 붙여 넣기 전에 내용을 한 번 더 확인하세요.';
+      } catch {
+        copyStatus.textContent = '클립보드에 복사하지 못했습니다. 위에 보이는 값을 직접 선택해 복사하세요.';
+      }
+    });
+  } else {
+    copyButton.disabled = true;
+    copyStatus.textContent = '복사할 도움정보가 없습니다. 도움정보를 불러온 뒤 복사할 수 있습니다.';
+  }
+  return statusSection('diagnostics', '도움정보(진단)', [modeNotice(res), ...body, intro, copyButton, copyStatus]);
+}
+
+function renderStatusView(input = {}) {
+  const value = isObject(input) ? input : {};
+  return make('div', { attrs: { 'data-student-status': '' } }, [
+    modeNotice({ mode: value.mode }),
+    listSection({
+      key: 'devices', title: '등록 기기', subject: '등록 기기', resource: value.devices,
+      scope: '내 이름으로 등록되고 회수되지 않은 기기(최대 100개)를 표시합니다. 지금 쓰는 기기가 맨 앞에 옵니다. 기기 보안 상태 표시는 악성코드 검사나 치료 기능이 아닙니다.',
+      emptyText: '등록된 기기가 없습니다. 조회는 정상적으로 끝났고 결과가 0건입니다.',
+      rowText: (d) => [
+        make('span', { className: 'item-title', text: isText(d.label) ? d.label : (isText(d.id) ? d.id : '이름 확인 불가') }),
+        make('span', { text: ' · ' }),
+        ...stateValue('device', d.status),
+      ],
     }),
+    listSection({
+      key: 'sessions', title: '세션', subject: '세션', resource: value.sessions,
+      scope: '지금 검증된 연결 하나만 표시합니다. 지난 세션 목록이 아닙니다.',
+      emptyText: '현재 연결 없음: 검증된 세션이 없습니다. 조회는 정상적으로 끝났고 결과가 0건입니다.',
+      rowText: (s) => [
+        make('span', { className: 'item-title', text: `세션 ID ${isText(s.id) ? s.id : '확인 불가'}` }),
+        make('span', { text: ' · ' }),
+        ...stateValue('session', s.status),
+      ],
+    }),
+    notificationSection(value.notifications),
+    diagnosticsSection(value.diagnostics),
   ]);
 }
 
@@ -466,7 +637,9 @@ export function createStudentView() {
     renderEvents(input) {
       return renderEventsView(input);
     },
-    renderStatus() { return '학생 구현 대기: 기기·세션·알림과 연결 점검 상태를 구분하세요.'; },
+    renderStatus(input) {
+      return renderStatusView(input);
+    },
     renderVulnerabilities() { return '학생 구현 대기: 정확한 설치 버전·OSV 출처·조회 시각·부분 결과·조회 실패를 구분하세요.'; },
     renderAiConnection() { return '학생 구현 대기: 모델 응답 점검과 실제 사건 설명을 구분하고 AI 오류·취소·수동 복구를 안내하세요.'; },
     renderExplanation() { return '학생 구현 대기: 선택한 사건의 근거·규칙·현재 상태와 AI 설명을 연결하세요. 제안은 자동 실행하지 않습니다.'; },
