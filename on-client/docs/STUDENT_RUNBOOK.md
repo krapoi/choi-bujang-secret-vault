@@ -33,11 +33,13 @@ choi-bujang-secret-vault/            ← 프로젝트 폴더(Git 최상위). 커
    ├─ tools/start-alekov.ps1         ← 제공 실행 도구(Node 버전·포트·폴더 확인 후 서버 실행)
    ├─ src/server.mjs                 ← 제공 로컬 앱 서버(127.0.0.1 전용)
    ├─ src/engine/ , student/engine-adapter.mjs   ← 접근 제어·XDR(SDP) 연결부(기본 미연결)
-   ├─ src/ai/                        ← AI 게이트웨이(CLCO) 연결부
+   ├─ src/ai/                        ← AI 게이트웨이(CLCO) 점검·설명, 앱 전용 자격 보관(credential-vault, vault-service)
+   ├─ src/connection/                ← 계정 연결(native-login, native-context)과 AI 연결 관리(manager.mjs)
    ├─ src/actions/                   ← 보안 조치 준비·집행·결과 조회 연결부
    ├─ src/vulnerabilities/           ← package-lock.json 대조와 OSV 조회
-   ├─ public/index.html, app.js …    ← 제공 화면(브라우저)
-   ├─ student/extension.mjs          ← 학생 작성 화면 함수(13~20단계)
+   ├─ public/index.html, app.js …    ← 제공 화면(브라우저). public/ai-connect.mjs 는 계정 연결·AI 연결 버튼 처리
+   ├─ student/extension.mjs          ← 학생 작성 화면 함수(13~20단계). 앱이 실제로 불러오는 학생 파일
+   ├─ examples/pc-saas/              ← 시작 틀 제공 참고 예제(앱이 불러오지 않음, 학생 작성 아님)
    └─ docs/STUDENT_RUNBOOK.md        ← 이 문서
 ```
 
@@ -102,45 +104,62 @@ cd on-client
 flowchart LR
   subgraph PC["학생 PC"]
     browser["브라우저<br/>public/index.html · public/app.js<br/>student/extension.mjs(학생 화면 함수)"]
+    connui["연결 버튼 처리<br/>public/ai-connect.mjs"]
     server["로컬 앱 서버<br/>src/server.mjs<br/>127.0.0.1:5189 /api/*"]
+    native["계정 연결<br/>src/connection/native-login.mjs<br/>src/connection/native-context.mjs"]
+    connmgr["AI 연결 관리<br/>src/connection/manager.mjs<br/>src/ai/connection.mjs"]
+    vault["앱 전용 자격 보관<br/>src/ai/credential-vault.mjs<br/>src/ai/vault-service.mjs<br/>(프로젝트 밖 Windows 사용자 폴더)"]
     adapter["엔진 연결부<br/>student/engine-adapter.mjs<br/>src/engine/sdp-host.mjs"]
-    aisvc["AI 연결부<br/>src/ai/"]
+    aisvc["AI 점검·설명<br/>src/ai/service.mjs"]
     actsvc["조치 연결부<br/>src/actions/"]
     vuln["패키지 조회<br/>src/vulnerabilities/<br/>package-lock.json · node_modules"]
   end
+  aleph["ALEPH 포털<br/>https://aleph-omega.vercel.app<br/>계정 확인·AI 앱 승인"]
   sdp["접근 제어·XDR 시스템(SDP·기존 엔진)<br/>본인·기기·세션·판정·기록·조치 집행"]
-  gate["AI 게이트웨이(CLCO)<br/>앱 권한·사용량·모델"]
+  gate["AI 게이트웨이(CLCO)<br/>https://ai-classroom-gateway-production.up.railway.app<br/>앱 권한·사용량·모델"]
   provider["AI 공급사<br/>모델 응답"]
   osv["OSV<br/>https://api.osv.dev/v1/querybatch"]
-  aleph["ALEPH 포털<br/>계정 연결·AI 앱 승인"]
 
+  browser --- connui
+  connui -- "POST /api/native-login/start·status·redeem·current·cancel" --> server
+  connui -- "POST /api/ai/connect/start·finish·status·cancel" --> server
   browser -- "GET /api/me·apps·events·devices·sessions·diagnostics<br/>POST /api/access" --> server
   browser -- "POST /api/ai/check · /api/ai/explain" --> server
   browser -- "POST /api/actions/prepare·execute·result" --> server
   browser -- "GET /api/vulnerabilities" --> server
+  server --> native
+  native -. "확인 번호 승인 확인" .-> aleph
+  server --> connmgr
+  connmgr --> native
+  connmgr -. "AI 앱 승인 확인" .-> aleph
+  connmgr -- "승인된 앱 전용 자격 저장" --> vault
+  connui -. "승인 페이지 열기(사용자가 직접)" .-> aleph
   server --> adapter
   adapter -. "개인 SDP 설정이 있을 때만(기본 미연결)" .-> sdp
   server --> aisvc
+  aisvc -- "자격 읽기" --> vault
   aisvc -. "운영자 권한 준비 후" .-> gate
   gate -.-> provider
   server --> actsvc
   actsvc -. "집행기 연결 준비 전(미연결)" .-> sdp
   server --> vuln
   vuln -. "허용 목록이 있을 때만" .-> osv
-  browser -. "승인 페이지 열기(사용자가 직접)" .-> aleph
 ```
 
-실선은 이 저장소 코드 안의 호출 관계입니다. 점선은 외부 연결이며, 설정이나 운영자 준비가 있어야 열립니다. 기본 실행(`npm.cmd start`)에서는 SDP 미연결, 데모(`npm.cmd run demo`)에서는 예제 자료를 씁니다.
+실선은 이 저장소 코드 안의 호출 관계입니다. 점선은 외부 연결이며, 설정이나 운영자 준비가 있어야 열립니다. 계정 연결은 `tools/start-alekov.ps1`이 `tools/prepare-native-host.ps1`로 준비한 native 호스트 설정이 있을 때만 켜지며, 없으면 `/api/native-login/*`은 `NATIVE_HOST_DISABLED`로 응답합니다(`npm.cmd start`·`npm.cmd run demo`로 켠 경우). AI 연결 관리(`manager.mjs`)는 확인 번호·승인 결과를 서버 메모리와 자격 보관소 안에서만 다루고, 브라우저에는 고정된 공개 상태(`awaiting_approval`·`checking`·`connected`·`error`·`unknown`·`cancelled`)만 돌려줍니다. 기본 실행(`npm.cmd start`)에서는 SDP 미연결, 데모(`npm.cmd run demo`)에서는 예제 자료를 씁니다.
 
 ### 7.2 같은 내용의 글(ASCII)
 
 ```text
-[브라우저: public/app.js + student/extension.mjs]
+[브라우저: public/app.js + public/ai-connect.mjs + student/extension.mjs]
       │  HTTP (127.0.0.1:5189, /api/*)
       ▼
 [로컬 앱 서버: src/server.mjs]
+      ├─▶ [계정 연결: src/connection/native-login.mjs] ─ ─▶ [ALEPH 포털]               (/api/native-login/*, native 호스트 설정 시에만)
+      ├─▶ [AI 연결 관리: src/connection/manager.mjs] ─ ─▶ [ALEPH 포털 AI 앱 승인]       (/api/ai/connect/start·finish·status·cancel)
+      │        └─▶ [앱 전용 자격 보관: src/ai/credential-vault.mjs, vault-service.mjs] (프로젝트 밖)
       ├─▶ [엔진 연결부: student/engine-adapter.mjs, src/engine/] ─ ─▶ [접근 제어·XDR(SDP)]  (개인 SDP 설정 시에만, 기본 미연결)
-      ├─▶ [AI 연결부: src/ai/] ─ ─▶ [AI 게이트웨이(CLCO)] ─ ─▶ [AI 공급사]       (운영자 권한 준비 후)
+      ├─▶ [AI 점검·설명: src/ai/service.mjs] ─(보관 자격)─ ─▶ [AI 게이트웨이(CLCO)] ─ ─▶ [AI 공급사]   (운영자 권한 준비 후)
       ├─▶ [조치 연결부: src/actions/] ─ ─▶ [SDP 조치 집행]                        (집행기 연결 준비 전)
       └─▶ [패키지 조회: src/vulnerabilities/] ─ ─▶ [OSV api.osv.dev]               (허용 목록이 있을 때만)
 ```
@@ -149,6 +168,8 @@ flowchart LR
 
 | 화면 영역 | 브라우저 → 서버 | 서버 → 외부 | 학생 함수 |
 |---|---|---|---|
+| 계정 연결 확인(제공 화면) | `POST /api/native-login/start`·`status`·`redeem`·`current`·`cancel` | ALEPH 포털(native 호스트 설정 시) | 없음(제공 화면 `public/ai-connect.mjs`) |
+| AI 연결 승인(제공 화면) | `POST /api/ai/connect/start`·`finish`·`status`·`cancel` | ALEPH 포털 승인 → 앱 전용 자격 보관 | 없음(제공 화면 `public/ai-connect.mjs`) |
 | 로그인 사용자·기기·세션 | `GET /api/me`, `/api/devices`, `/api/sessions` | SDP(기본 미연결) | `renderIdentity` |
 | 업무 앱 접근 판정 | `GET /api/apps`, `POST /api/access` | SDP 판정 | `renderDecision` |
 | 접속 기록·XDR 경보 | `GET /api/events` | SDP 감사 기록·저장된 XDR 경보 | `renderEvents` |
@@ -163,10 +184,25 @@ flowchart LR
 | 구분 | 파일 | 내용 |
 |---|---|---|
 | 제공(수정하지 않음) | `src/server.mjs`, `src/engine/`, `src/ai/`, `src/actions/`, `src/vulnerabilities/`, `src/connection/` | 로컬 서버, 외부 연결, 응답 형식 검사, 인증·자격 보관 |
-| 제공(수정하지 않음) | `public/index.html`, `public/app.js`, `public/vulnerabilities-view.mjs`, `public/style.css` | 제공 화면·버튼·요청 취소·늦은 응답 무시·형식 검사, 학생 함수 호출 |
+| 제공(수정하지 않음) | `public/index.html`, `public/app.js`, `public/ai-connect.mjs`, `public/vulnerabilities-view.mjs`, `public/style.css` | 제공 화면·버튼·계정 연결·AI 연결 승인·요청 취소·늦은 응답 무시·형식 검사, 학생 함수 호출 |
+| 제공 참고 예제(앱이 불러오지 않음) | `examples/pc-saas/student-extension.mjs`, `examples/pc-saas/README.md` | 시작 틀이 준 PC 상태 예제입니다. `renderStatus`만 예제로 구현되어 있고 나머지 함수는 「학생 구현 대기」 문구를 반환합니다. **학생 작성 파일이 아니며** 앱은 이 파일을 불러오지 않습니다 |
 | 제공(수정하지 않음) | `tools/start-alekov.ps1`, `package.json`, `.env.example` | 실행 도구, 스크립트, 설정 견본 |
-| 학생 작성 | `student/extension.mjs` | 아래 8개 화면 함수. 학생 함수는 받은 값을 `createElement`·`textContent`로 그리기만 하고, `fetch` 등 네트워크 요청·자동 재요청·조치 실행·티켓 저장을 하지 않습니다 |
+| 학생 작성 | `student/extension.mjs` | 앱이 실제로 불러오는 학생 파일입니다(`public/app.js`의 `STUDENT_MODULE = '/student/extension.mjs'`, `src/server.mjs`가 이 경로를 `student/extension.mjs`로 제공). 아래 8개 화면 함수가 모두 구현되어 있고 「학생 구현 대기」 문구는 남아 있지 않습니다. 학생 함수는 받은 값을 `createElement`·`textContent`로 그리기만 하고, `fetch` 등 네트워크 요청·자동 재요청·조치 실행·티켓 저장을 하지 않습니다 |
 | 학생 작성 | `docs/STUDENT_RUNBOOK.md`, 저장소 루트 `README.md`의 13~21단계 단락 | 이 문서 |
+
+`student/extension.mjs` 안의 위치(21단계 커밋 기준, 이 문서 작성으로 학생 코드는 바뀌지 않았습니다):
+
+| 학생 함수(createStudentView 반환) | 구현 함수와 줄 |
+|---|---|
+| `renderIdentity` | `createStudentView` 안 1070줄, 보조 함수 `renderMe` 108줄·`renderList` 130줄 |
+| `renderDecision` | `renderDecisionView` 180줄 |
+| `renderEvents` | `renderEventsView` 978줄, 상세 `eventDetail` 334줄, 미지원 조치 `unsupportedActions` 361줄 |
+| `renderStatus` | `renderStatusView` 506줄 |
+| `renderAiConnection` | `renderAiConnectionView` 586줄 |
+| `renderExplanation` | `renderExplanationView` 680줄 |
+| `renderAction` | `renderActionView` 798줄 |
+| `renderVulnerabilities` | `renderVulnerabilitiesView` 921줄 |
+| (내보내기) | `export function createStudentView` 1068줄 |
 
 | 단계 | 학생 함수 | 받는 값(제공 코드가 전달) | 학생 코드가 구분해 보여 주는 것 |
 |---|---|---|---|
