@@ -1,6 +1,6 @@
 # BYTE BACK 방어전 — 내 자료실 (12단계)
 
-## 13~21단계: 보안 Agent 「비둘기」(`on-client/`)
+## 13~22단계: 보안 Agent 「비둘기」(`on-client/`) — v0.22.0-rc.1(검증 중)
 
 - **목적**: 직원이 자기 로그인 사용자·기기·세션, 업무 앱 접근 판정, 본인 접속 기록과 XDR 경보, 등록 기기·알림·도움정보, AI 연결 상태와 근거 기반 AI 설명, 보안 조치 상태, 설치 패키지의 알려진 취약점 조회 결과를 구분해 보는 로컬 보안 앱입니다. 시작 틀의 기본 이름은 케셰브(KESHEV)이며 실행 창에는 `케셰브`로 표시됩니다. 악성코드 검사·치료나 실시간 전체 위협 탐지는 하지 않습니다.
 - **기능**: 학생이 `on-client/student/extension.mjs`에 8개 화면 함수(`renderIdentity`, `renderDecision`, `renderEvents`, `renderStatus`, `renderAiConnection`, `renderExplanation`, `renderAction`, `renderVulnerabilities`)를 작성했습니다. 8개 함수 모두 이 파일에 구현되어 있으며(함수별 줄 위치는 실행 설명서 8장), 「학생 구현 대기」 문구는 남아 있지 않습니다. `on-client/examples/pc-saas/student-extension.mjs`는 시작 틀이 준 참고 예제(`renderStatus`만 예제 구현)로, 앱이 불러오지 않으며 학생 작성 파일이 아닙니다. 로컬 서버·제공 화면(`public/app.js`, `public/ai-connect.mjs`)·외부 연결은 시작 틀 제공 코드이며 수정하지 않았습니다.
@@ -8,6 +8,7 @@
 - **지원 환경과 버전**: Windows, Node.js 22~24(시작 틀 기준 24.19.0), 외부 npm 의존성 없음. Windows 실습 PC에서 Node.js `v24.22.3` 설치를 확인했습니다.
 - **실행**: `on-client` 폴더의 PowerShell에서 `npm.cmd run check` → `npm.cmd run demo`(예제) 또는 `npm.cmd start`(기본 미연결), 브라우저 `http://127.0.0.1:5189/`. 종료는 `Ctrl+C`. 폴더 구조, 정상 시작 신호, 재실행, 오류별 확인 순서, 확인·미확인 기능 표는 `on-client/docs/STUDENT_RUNBOOK.md`에 정리했습니다.
 - **확인 범위**: 화면 동작은 예제 모드(demo)와 모의 데이터로만 확인했습니다. 실제 SDP 연결, 실제 AI 사건 설명, 보안 조치 집행, 실제 프로젝트 패키지 조회는 미확인입니다.
+- **릴리스·재현 기록(22단계)**: 버전 v0.22.0-rc.1은 실제 SDP 연결·AI 사건 설명·조치 집행·실제 패키지 조회가 미확인이라 검증 중 버전입니다(v1.0 아님). 커밋 `22f7d678b8ffa00b1e3258d4db59ecbc745fff30`을 새 빈 폴더에 받아 확인·실행·종료·재실행한 기록, 13~21단계 기능별 결과, 데이터 보존·백업·복원 계획은 `on-client/docs/STUDENT_RELEASE_RECORD.md`에 있습니다. AI 원문 검토 통과는 실행 성공 증명이 아닙니다.
 
 ## 6단계 기록 「등록한 기기만 자료실에 들어옵니다」
 
