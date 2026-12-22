@@ -2,6 +2,8 @@ artifacts/
 bundle-notes.json
 .env
 .env.*
+# 21단계: 비밀값이 없는 시작 틀 설정 견본만 예외로 커밋합니다. 실제 .env 는 계속 제외합니다.
+!on-client/.env.example
 node_modules/
 public/aleph.json
 
