@@ -239,6 +239,218 @@ function renderDecisionView(input = {}) {
   ]);
 }
 
+// ---------- 15단계 · renderEvents ----------
+// 입력: { status, mode, data?, error? } — data 는 기록 배열
+// 기록: { id, kind, at, appId, summary, evidence:[{id,text}], rules:[{id,text}], state:{access,session,device}, supportedActions:[] }
+// 관측 범위: 앱 서버가 내 SDP 감사 기록에서 맞춰 본 내 최근 기록(최대 40건)과 서버에 이미 저장된 XDR 경보뿐입니다.
+// 전체 직원 이력이나 실시간 위협 탐지가 아니며, 화면을 열 때 새로 탐지하지 않습니다.
+// 필터는 받은 배열 안에서만 거르고 서버에 다시 묻지 않습니다. 받은 배열·기록 객체는 수정하지 않습니다.
+// 조치 버튼은 만들지 않습니다(연결되지 않은 조치 안내는 16단계에서 다룸).
+
+const EVENT_KIND_LABELS = Object.freeze({ access: '접속 기록', xdr: 'XDR 경보' });
+const ACCESS_STATE_LABELS = Object.freeze({ allowed: '허용됨', denied: '거부됨', unknown: '확인 불가' });
+const WARN_ACCESS = Object.freeze(['denied']);
+const NO_APP = ''; // appId 가 없는 기록을 고르는 필터 값
+
+// 필터 선택은 같은 파일 안에 둡니다. 새 자료에 없는 값이면 all 로 되돌립니다.
+const eventFilters = { kind: 'all', app: 'all', access: 'all' };
+
+function formatEventTime(value) {
+  if (!isText(value)) return '시각 정보 없음';
+  const time = Date.parse(value);
+  if (!Number.isFinite(time)) return `시각 확인 불가 (받은 값: ${value})`;
+  return `${new Date(time).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })} KST (${value})`;
+}
+
+const kindText = (kind) => (Object.hasOwn(EVENT_KIND_LABELS, kind) ? `${EVENT_KIND_LABELS[kind]}(${kind})` : `종류 확인 불가(${String(kind)})`);
+const appText = (appId) => (isText(appId) ? appId : '앱 확인 불가(appId 없음)');
+
+// 상태값을 「한국어 설명(원래 값)」으로 보여 주고, 주의·확인 필요 글자 표지를 덧붙입니다.
+function stateValue(kind, value) {
+  const table = { access: ACCESS_STATE_LABELS, session: SESSION_STATUS_LABELS, device: DEVICE_STATUS_LABELS }[kind];
+  const warn = { access: WARN_ACCESS, session: WARN_SESSION, device: WARN_DEVICE }[kind];
+  const known = Object.hasOwn(table, value);
+  const code = known ? value : 'unknown';
+  const level = code === 'unknown' ? 'unknown' : warn.includes(code) ? 'warn' : 'ok';
+  const nodes = [make('span', { text: `${table[code]}(${known ? code : String(value)})`, attrs: { [`data-${kind}-state`]: code } })];
+  if (level !== 'ok') {
+    const tag = make('span', { className: 'tag', text: level === 'warn' ? '주의' : '확인 필요', attrs: { 'data-level': level } });
+    tag.style.marginLeft = '6px';
+    tag.style.background = level === 'warn' ? 'var(--deny-soft)' : 'var(--unknown-soft)';
+    tag.style.color = level === 'warn' ? 'var(--deny)' : 'var(--unknown)';
+    nodes.push(tag);
+  }
+  return nodes;
+}
+
+function sortEventsNewestFirst(list) {
+  const time = (event) => {
+    const value = isObject(event) ? Date.parse(event.at) : NaN;
+    return Number.isFinite(value) ? value : -Infinity;
+  };
+  return [...list].sort((a, b) => time(b) - time(a));
+}
+
+function matchesFilters(event) {
+  if (eventFilters.kind !== 'all' && event.kind !== eventFilters.kind) return false;
+  if (eventFilters.app !== 'all' && (isText(event.appId) ? event.appId : NO_APP) !== eventFilters.app) return false;
+  const access = isObject(event.state) ? event.state.access : undefined;
+  if (eventFilters.access !== 'all' && access !== eventFilters.access) return false;
+  return true;
+}
+
+function filterSelect(id, labelText, key, options) {
+  const values = options.map(([value]) => value);
+  if (!values.includes(eventFilters[key])) eventFilters[key] = 'all';
+  const option = (value, text) => {
+    const node = make('option', { text, attrs: { value } });
+    if (value === eventFilters[key]) node.selected = true;
+    return node;
+  };
+  const select = make('select', { attrs: { id, name: key } }, [
+    option('all', '전체(all)'),
+    ...options.map(([value, text]) => option(value, text)),
+  ]);
+  select.style.marginLeft = '6px';
+  const wrap = make('div', {}, [make('label', { text: labelText, attrs: { for: id } }), select]);
+  wrap.style.display = 'inline-block';
+  wrap.style.margin = '0 16px 8px 0';
+  return { wrap, select };
+}
+
+function textEntries(title, entries) {
+  const list = Array.isArray(entries) ? entries : [];
+  return make('div', {}, [
+    make('h4', { text: `${title} (${list.length}건)` }),
+    list.length === 0
+      ? make('p', { className: 'muted', text: `${title} 없음(빈 배열)` })
+      : make('ul', {}, list.map((entry) => {
+        const row = isObject(entry) ? entry : {};
+        return make('li', { text: `${isText(row.id) ? row.id : 'ID 없음'}: ${isText(row.text) ? row.text : '내용 없음'}` });
+      })),
+  ]);
+}
+
+function eventDetail(event) {
+  const state = isObject(event.state) ? event.state : {};
+  const row = (label, nodes) => [make('dt', { text: label }), make('dd', {}, nodes)];
+  const actions = Array.isArray(event.supportedActions) ? event.supportedActions : [];
+  return make('section', { attrs: { 'data-student-event-detail': event.id, 'aria-label': `${event.id} 상세` } }, [
+    make('h4', { text: `${event.id} 상세` }),
+    make('dl', { className: 'kv' }, [
+      ...row('사건 ID', [make('span', { text: event.id })]),
+      ...row('종류', [make('span', { text: kindText(event.kind) })]),
+      ...row('시각', [make('span', { text: formatEventTime(event.at) })]),
+      ...row('앱', [make('span', { text: appText(event.appId) })]),
+      ...row('요약', [make('span', { text: isText(event.summary) ? event.summary : '요약 없음' })]),
+    ]),
+    textEntries('근거(evidence)', event.evidence),
+    textEntries('규칙(rules)', event.rules),
+    make('h4', { text: '상태(state)' }),
+    make('dl', { className: 'kv' }, [
+      ...row('접속 상태(access)', stateValue('access', state.access)),
+      ...row('세션 상태(session)', stateValue('session', state.session)),
+      ...row('기기 상태(device)', stateValue('device', state.device)),
+    ]),
+    make('p', {
+      className: 'muted',
+      text: actions.length === 0
+        ? '지원 조치: 없음(빈 배열). 조치 버튼을 만들지 않습니다.'
+        : `지원 조치 값: ${actions.join(', ')} — 이 화면에서는 조치 버튼을 만들지 않고 실행하지 않습니다.`,
+    }),
+  ]);
+}
+
+function renderEventsView(input = {}) {
+  const resource = isObject(input) ? input : {};
+  const scopeNote = make('p', {
+    className: 'muted',
+    text: '내 접속 기록과 서버에 저장된 XDR 경보만 표시합니다(최근 최대 40건). 전체 로그나 다른 직원의 기록이 아니며, 이 화면을 열 때 새로 탐지하지 않습니다.',
+  });
+  const frame = (state, children) => make('div', { attrs: { 'data-student-events-state': state } }, [modeNotice(resource), scopeNote, ...children]);
+
+  if (!isObject(input) || resource.status === 'loading' || resource.status === undefined) {
+    return frame('loading', [stateLine('loading', '기록을 불러오는 중')]);
+  }
+  if (resource.status === 'error') {
+    const error = isObject(resource.error) ? resource.error : {};
+    const message = isText(error.message) ? error.message : '서버 메시지 없음';
+    const unverified = UNVERIFIED_CODES.includes(error.code);
+    return frame(unverified ? 'unverified' : 'error', [
+      stateLine('error', unverified ? `기록 확인 불가: ${message}` : `기록을 불러오지 못했습니다: ${message}`),
+      make('p', { className: 'muted', text: '이전 목록은 표시하지 않습니다. 기록이 없는 상태가 아니라 조회 결과를 받지 못한 상태입니다.' }),
+    ]);
+  }
+  if (resource.status !== 'ok' || !Array.isArray(resource.data)) {
+    return frame('unverified', [stateLine('error', '기록 확인 불가: 받은 자료 형식을 확인하지 못했습니다.')]);
+  }
+  if (resource.data.length === 0) {
+    return frame('empty', [stateLine('empty', '표시할 기록이 없습니다. 조회는 정상적으로 끝났고 결과가 0건입니다.')]);
+  }
+
+  // 새 자료가 올 때마다 이 함수가 다시 불리고, 상세 선택은 여기서 비운 상태로 새로 시작합니다.
+  const events = sortEventsNewestFirst(resource.data).filter(isObject);
+  let selectedId = null;
+
+  const kinds = [...new Set(events.map((e) => e.kind))];
+  const apps = [...new Set(events.map((e) => (isText(e.appId) ? e.appId : NO_APP)))];
+  const accesses = [...new Set(events.map((e) => (isObject(e.state) ? e.state.access : undefined)).filter(isText))];
+  const kindFilter = filterSelect('student-events-filter-kind', '기록 종류', 'kind', kinds.map((k) => [k, kindText(k)]));
+  const appFilter = filterSelect('student-events-filter-app', '업무 앱', 'app', apps.map((a) => [a, appText(a || null)]));
+  const accessFilter = filterSelect('student-events-filter-access', '접속 상태', 'access',
+    accesses.map((a) => [a, `${Object.hasOwn(ACCESS_STATE_LABELS, a) ? ACCESS_STATE_LABELS[a] : '확인 불가'}(${a})`]));
+
+  const count = make('p', { attrs: { role: 'status' } });
+  const list = make('ul', { className: 'plain-list' });
+  const detail = make('div', {});
+  const root = frame('ok', [
+    make('div', {}, [kindFilter.wrap, appFilter.wrap, accessFilter.wrap]),
+    count,
+    list,
+    detail,
+  ]);
+
+  function draw() {
+    const shown = events.filter(matchesFilters);
+    if (!shown.some((e) => e.id === selectedId)) selectedId = null;
+    count.textContent = `전체 ${events.length}건 중 ${shown.length}건 표시 (최신순)`;
+    list.replaceChildren(...(shown.length === 0
+      ? [make('li', {}, [stateLine('empty', '선택한 필터에 맞는 기록이 없습니다.')])]
+      : shown.map((event) => {
+        const open = event.id === selectedId;
+        const button = make('button', {
+          className: 'btn',
+          text: `${event.id} 상세`,
+          attrs: { type: 'button', 'aria-expanded': String(open), 'aria-controls': 'student-events-detail' },
+        });
+        button.addEventListener('click', () => {
+          selectedId = open ? null : event.id;
+          draw();
+          const again = list.querySelector(`[data-student-event-id="${CSS.escape(event.id)}"] button`);
+          if (again) again.focus();
+        });
+        return make('li', { attrs: { 'data-student-event-id': event.id } }, [
+          make('p', { className: 'item-title', text: isText(event.summary) ? event.summary : '요약 없음' }),
+          make('p', { text: `사건 ID: ${event.id} · 시각: ${formatEventTime(event.at)}` }),
+          make('p', { text: `종류: ${kindText(event.kind)} · 앱: ${appText(event.appId)}` }),
+          button,
+        ]);
+      })));
+    const selected = shown.find((e) => e.id === selectedId);
+    detail.replaceChildren(...(selected ? [eventDetail(selected)] : []));
+    detail.id = 'student-events-detail';
+  }
+
+  for (const [key, control] of [['kind', kindFilter.select], ['app', appFilter.select], ['access', accessFilter.select]]) {
+    control.addEventListener('change', () => {
+      eventFilters[key] = control.value;
+      draw();
+    });
+  }
+  draw();
+  return root;
+}
+
 export function createStudentView() {
   return {
     renderIdentity({ me, devices, sessions } = {}) {
@@ -251,7 +463,9 @@ export function createStudentView() {
     renderDecision(input) {
       return renderDecisionView(input);
     },
-    renderEvents() { return '학생 구현 대기: 본인 접속·XDR 기록을 연결하세요.'; },
+    renderEvents(input) {
+      return renderEventsView(input);
+    },
     renderStatus() { return '학생 구현 대기: 기기·세션·알림과 연결 점검 상태를 구분하세요.'; },
     renderVulnerabilities() { return '학생 구현 대기: 정확한 설치 버전·OSV 출처·조회 시각·부분 결과·조회 실패를 구분하세요.'; },
     renderAiConnection() { return '학생 구현 대기: 모델 응답 점검과 실제 사건 설명을 구분하고 AI 오류·취소·수동 복구를 안내하세요.'; },
