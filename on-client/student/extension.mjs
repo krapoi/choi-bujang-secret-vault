@@ -629,46 +629,147 @@ function renderAiConnectionView(input = {}) {
   ]);
 }
 
-// renderExplanation 기초 입력: { event, explanation, checkedAt } — explanation 은 { status, mode, data?, error? }
-// 18단계에서 근거·제안 표시를 넓힙니다. 지금은 사건 ID 와 요약만 보여 줍니다.
+// ---------- 18단계 · renderExplanation(완성) ----------
+// 입력: { event, explanation, checkedAt }
+// event: 보안 기록에서 고른 기록(15단계와 같은 모양) 또는 null
+// explanation: { status, mode, data?, error? }, data: { summary, evidenceIds, proposals:[{action,evidenceIds,reason}], requiresHumanConfirmation:true, executed:false }
+// AI 설명은 참고용 해석입니다. 사실 판단은 근거 글과 연동 시스템이 알려 준 상태로 합니다.
+// 근거 ID 가 이 기록에 없으면 설명을 쓰지 않고, 없는 근거를 만들어 맞추지 않습니다. 실행 버튼은 만들지 않습니다.
+
+const EXPLANATION_FAIL_REASONS = Object.freeze({
+  ON_AI_INVALID_INPUT: '근거 부족: 이 기록에는 AI 설명에 쓸 근거·규칙이 충분하지 않거나 형식을 확인할 수 없습니다.',
+  ON_AI_INVALID_OUTPUT: '근거 불일치: AI 응답의 근거 ID·조치·형식이 이 기록과 맞지 않습니다.',
+  SUBJECT_SCOPE_UNVERIFIED: '현재 로그인과 이 기록의 연결을 확인할 수 없습니다.',
+});
+const STATE_NAMES_KO = Object.freeze({ access: '접속', session: '세션', device: '기기' });
+
+function explanationFrame(state, children) {
+  return make('div', { attrs: { 'data-student-explanation-state': state } }, children);
+}
+
+// 실패·근거 불일치 화면. data-student-explanation-event 는 붙이지 않습니다.
+function explanationFailure(state, title, code, message, reason, eventId) {
+  return explanationFrame(state, [
+    make('p', { className: 'decision decision-failed' }, [make('strong', { text: title })]),
+    stateLine('error', `AI 설명 실패: ${code}: ${message}`),
+    reason ? make('p', { text: `실패 이유: ${reason}` }) : null,
+    make('p', { className: 'muted', text: `기록은 그대로입니다.${eventId ? ` 사건 ID: ${eventId}` : ''} AI 설명 실패는 업무 앱 판정·보안 기록에 영향을 주지 않으며 과제 실패가 아닙니다. 다시 요청은 보안 기록의 「AI 설명 요청」을 직접 누르세요.` }),
+  ]);
+}
+
+// 설명이 이 기록과 맞는지 다시 확인합니다. 맞지 않으면 이유 문자열을, 맞으면 null 을 돌려줍니다.
+function explanationMismatch(event, data) {
+  if (data.executed !== false) return 'AI 가 이미 실행했다고 답한 설명은 쓸 수 없습니다(executed 가 false 가 아님).';
+  if (data.requiresHumanConfirmation !== true) return '사람 확인이 필요하다는 표시(requiresHumanConfirmation:true)가 없어 쓸 수 없습니다.';
+  if (!isText(data.summary)) return 'AI 요약이 없어 쓸 수 없습니다.';
+  const evidence = Array.isArray(event.evidence) ? event.evidence : [];
+  const known = new Set(evidence.filter(isObject).map((row) => row.id));
+  const cited = Array.isArray(data.evidenceIds) ? data.evidenceIds : [];
+  if (cited.length === 0) return '근거 부족: 설명이 인용한 근거 ID 가 없습니다.';
+  const missing = cited.filter((id) => !known.has(id));
+  if (missing.length > 0) return `근거 불일치: 이 기록에 없는 근거 ID(${missing.map(String).join(', ')})를 인용했습니다.`;
+  const actions = Array.isArray(event.supportedActions) ? event.supportedActions : [];
+  for (const proposal of Array.isArray(data.proposals) ? data.proposals : []) {
+    if (!isObject(proposal) || !actions.includes(proposal.action)) return '근거 불일치: 이 기록이 지원하지 않는 조치를 제안했습니다.';
+    const ids = Array.isArray(proposal.evidenceIds) ? proposal.evidenceIds : [];
+    if (ids.length === 0 || ids.some((id) => !known.has(id))) return '근거 불일치: 제안의 근거 ID 가 이 기록과 맞지 않습니다.';
+  }
+  return null;
+}
+
 function renderExplanationView(input = {}) {
   const value = isObject(input) ? input : {};
   const event = isObject(value.event) ? value.event : null;
   const res = isObject(value.explanation) ? value.explanation : {};
   const eventId = event && isText(event.id) ? event.id : null;
 
-  if (res.status === 'ok' && eventId) {
-    const data = isObject(res.data) ? res.data : {};
-    return make('div', { attrs: { 'data-student-explanation-event': eventId } }, [
-      modeNotice(res),
-      make('p', { className: 'decision' }, [make('strong', { text: `[AI 설명] 사건 ID: ${eventId}` })]),
-      kvList([
-        ['사건 ID', eventId],
-        ['설명 요약', safeText(data.summary) ?? '요약 없음'],
-        ['설명 시각', isText(value.checkedAt) ? formatCheckedAt(value.checkedAt) : '시각 정보 없음'],
-      ]),
-      make('p', { className: 'muted', text: 'AI 설명은 참고용입니다. 제안된 조치는 자동으로 실행하지 않습니다.' }),
-    ]);
-  }
+  // 1) 오류는 event 가 null 이어도 먼저 보여 줍니다.
   if (res.status === 'error') {
     const err = isObject(res.error) ? res.error : {};
-    return make('div', { attrs: { 'data-student-explanation-state': 'error' } }, [
+    const code = safeCode(err.code);
+    const cancelled = ['CANCELLED', 'REQUEST_CANCELLED', 'WB_CLCO_CANCELLED'].includes(code);
+    const reason = EXPLANATION_FAIL_REASONS[code] ?? classifyAiError(code).guide;
+    return explanationFailure(cancelled ? 'cancelled' : 'error',
+      cancelled ? '[취소됨] AI 설명 요청을 취소했습니다. 이전 설명은 현재 결과가 아닙니다' : '[실패] AI 설명을 받지 못했습니다',
+      code, safeText(err.message) ?? '서버 메시지 없음', reason, eventId);
+  }
+  // 오류 없이 기록이 없으면 먼저 고르라고 안내합니다.
+  if (!event || !eventId) {
+    return explanationFrame('no-event', [
       modeNotice(res),
-      stateLine('error', `AI 설명 실패: ${safeCode(err.code)}: ${safeText(err.message) ?? '서버 메시지 없음'}`),
-      make('p', { text: `안내: ${classifyAiError(safeCode(err.code)).guide}` }),
-      make('p', { className: 'muted', text: `기록은 그대로 유지됩니다.${eventId ? ` 사건 ID: ${eventId}` : ''} 다시 요청은 보안 기록의 「AI 설명 요청」을 직접 누르세요.` }),
+      stateLine('empty', '보안 기록에서 기록을 먼저 고르세요. 기록의 「AI 설명 요청」을 누르면 그 기록의 설명이 여기에 표시됩니다.'),
     ]);
   }
   if (res.status === 'loading') {
-    return make('div', { attrs: { 'data-student-explanation-state': 'loading' } }, [
-      stateLine('loading', `AI 설명 요청 중${eventId ? ` · 사건 ID: ${eventId}` : ''}`),
+    return explanationFrame('loading', [modeNotice(res), stateLine('loading', `AI 설명 요청 중 · 사건 ID: ${eventId}`)]);
+  }
+  if (res.status !== 'ok') {
+    return explanationFrame('idle', [
+      stateLine('empty', `선택한 기록: ${eventId}. 아직 AI 설명을 요청하지 않았습니다. 보안 기록에서 「AI 설명 요청」을 누르세요.`),
     ]);
   }
-  if (res.status === 'ok') {
-    return make('div', { attrs: { 'data-student-explanation-state': 'unverified' } }, [stateLine('error', 'AI 설명 확인 불가: 대상 사건을 확인할 수 없습니다.')]);
+
+  const data = isObject(res.data) ? res.data : {};
+  const mismatch = explanationMismatch(event, data);
+  if (mismatch) {
+    return explanationFailure('mismatch', '[사용 불가] 이 설명은 이 기록과 맞지 않아 쓸 수 없습니다',
+      'ON_AI_INVALID_OUTPUT', '설명 내용을 표시하지 않습니다.', mismatch, eventId);
   }
-  return make('div', { attrs: { 'data-student-explanation-state': 'idle' } }, [
-    stateLine('empty', 'AI 설명 요청 전입니다. 보안 기록에서 사건의 「AI 설명 요청」을 누르면 여기에 표시됩니다.'),
+
+  // 2) 성공한 설명에만 성공 속성을 붙입니다.
+  const evidenceById = new Map((event.evidence || []).filter(isObject).map((row) => [row.id, row]));
+  const rules = Array.isArray(event.rules) ? event.rules.filter(isObject) : [];
+  const state = isObject(event.state) ? event.state : {};
+  const unknownStates = ['access', 'session', 'device'].filter((key) => state[key] === 'unknown' || !isText(state[key]));
+  const proposals = Array.isArray(data.proposals) ? data.proposals : [];
+  const actions = Array.isArray(event.supportedActions) ? event.supportedActions : [];
+  const section = (title, children) => make('section', {}, [make('h4', { text: title }), ...children]);
+
+  return make('div', { attrs: { 'data-student-explanation-event': eventId, 'data-student-explanation-state': 'ok' } }, [
+    modeNotice(res),
+    make('p', { className: 'decision' }, [make('strong', { text: `AI 설명(참고용) · 사건 ID: ${eventId}` })]),
+    kvList([
+      ['사건 ID', eventId],
+      ['설명 시각', isText(value.checkedAt) ? formatCheckedAt(value.checkedAt) : '시각 정보 없음'],
+    ]),
+    section('AI 요약(참고용 해석)', [
+      make('p', { text: safeText(data.summary) ?? '요약 없음' }),
+      make('p', { className: 'muted', text: 'AI 설명은 해석입니다. 사실 판단은 아래 근거 글과 연동 시스템이 알려 준 상태로 하세요.' }),
+    ]),
+    section(`인용한 근거 (${data.evidenceIds.length}건)`, [
+      make('ul', {}, data.evidenceIds.map((id) => {
+        const row = evidenceById.get(id);
+        return make('li', { attrs: { 'data-student-explanation-evidence': id }, text: `${id} — ${safeText(row.text) ?? '근거 글 없음'}` });
+      })),
+    ]),
+    section(`규칙 (${rules.length}건)`, [
+      rules.length === 0
+        ? make('p', { className: 'muted', text: '규칙 없음' })
+        : make('ul', {}, rules.map((rule) => make('li', { text: `${isText(rule.id) ? rule.id : 'ID 없음'} — ${safeText(rule.text) ?? '규칙 글 없음'}` }))),
+    ]),
+    section('현재 상태(연동 시스템 기준)', [
+      make('dl', { className: 'kv' }, ['access', 'session', 'device'].flatMap((key) => [
+        make('dt', { text: STATE_NAMES_KO[key] }), make('dd', {}, stateValue(key, state[key])),
+      ])),
+      make('p', { text: '확인 불가 상태' }),
+      unknownStates.length === 0
+        ? make('p', { text: '없음' })
+        : make('ul', {}, unknownStates.map((key) => make('li', { text: `${STATE_NAMES_KO[key]}: 확인 불가(unknown)` }))),
+      unknownStates.length === 0 ? null : make('p', { className: 'muted', text: '확인 불가는 정상이나 안전이라는 뜻이 아닙니다.' }),
+    ]),
+    section(`AI 제안 (${proposals.length}건)`, proposals.length === 0
+      ? [make('p', { text: actions.length === 0
+        ? '연동 시스템이 지원하는 조치가 없어 제안이 없습니다(정상).'
+        : 'AI 가 제안한 조치가 없습니다.' })]
+      : [
+        make('ul', {}, proposals.map((p) => make('li', {}, [
+          make('p', { className: 'item-title', text: `조치: ${p.action}` }),
+          make('p', { text: `이유: ${safeText(p.reason) ?? '이유 없음'}` }),
+          make('p', { text: `근거 ID: ${p.evidenceIds.join(', ')}` }),
+          make('p', { text: '상태: 사람 확인이 필요하며 실행되지 않았습니다.' }),
+        ]))),
+        make('p', { className: 'muted', text: '이 화면에는 실행 버튼이 없습니다. 설명·제안만으로 보안 조치가 실행되지 않습니다.' }),
+      ]),
   ]);
 }
 
