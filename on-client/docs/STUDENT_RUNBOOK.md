@@ -16,10 +16,10 @@
 |---|---|---|---|
 | 운영체제 | Windows PC(실행 도구가 PowerShell 스크립트) | Windows 실습 PC에서 PowerShell 사용 확인 | 리눅스 작업 환경에서는 `node src/server.mjs --demo`만 실행해 확인 |
 | Node.js | 22~24, 수업 기준 **24.19.0** (`package.json`의 `engines.node`: `24.19.0`) | Windows 실습 PC: `node -v` → `v24.22.3` / 리눅스 작업 환경: `v22.23.5` | 25 이상 또는 21 이하는 `tools/start-alekov.ps1`이 실행을 멈춥니다. 24.19.0이 아니면 참고 문구만 나옵니다 |
-| npm | Node.js와 함께 설치 | Windows 실습 PC: `npm`(npm.ps1)이 실행 정책으로 차단됨 → `npm.cmd`로 실행 | PC 보안 설정은 바꾸지 않습니다 |
-| Git | 커밋·브랜치 전환에 필요 | Windows 실습 PC에 winget으로 설치 후 `git clone` 동작 확인 | 버전 번호와 `git switch` 결과 화면은 기록하지 않았음(미확인) |
+| npm | Node.js와 함께 설치 | Windows 실습 PC: `npm.cmd --version` → `11.19.1`. `npm`(npm.ps1)은 실행 정책으로 차단됨 → `npm.cmd`로 실행 / 리눅스 작업 환경: `10.9.9` | PC 보안 설정은 바꾸지 않습니다 |
+| Git | 커밋·브랜치 전환에 필요 | Windows 실습 PC에 winget으로 설치 후 `git clone`·`git checkout <커밋>` 동작 확인 | 버전 번호는 기록하지 않았음(미확인) |
 | 외부 npm 의존성 | 0개 | `package.json`에 `dependencies` 없음 | `npm install`이 필요 없습니다 |
-| 브라우저 | PC 브라우저 | 리눅스 작업 환경의 헤드리스 Chrome(1280px)으로 화면 확인 | Windows 실습 PC 브라우저 화면은 미확인 |
+| 브라우저 | PC 브라우저 | 리눅스 작업 환경의 헤드리스 Chrome(1280px), Windows 실습 PC의 Microsoft Edge에서 화면 확인(학생 진술, `docs/STUDENT_RELEASE_RECORD.md` 2.2) | 확인한 화면 범위는 릴리스 기록 3장 |
 
 ## 2. 폴더 구조와 작업 위치
 
@@ -89,7 +89,7 @@ cd on-client
   - `npm.cmd run demo`: `케셰브 예제: http://127.0.0.1:5189`
   - `npm.cmd start`: `케셰브 연결 확인: http://127.0.0.1:5189`
   - 실행 도구: `케셰브가 켜졌습니다. 브라우저에서 http://127.0.0.1:5189/ 을 여세요.` 와 `서버가 응답한 것만 확인했습니다. AI 연결 상태는 화면에서 따로 확인해 주세요.`
-  - Node.js 버전에 따라 `ExperimentalWarning: SQLite is an experimental feature`가 함께 나올 수 있습니다. 경고이며 서버는 계속 실행됩니다(리눅스 작업 환경 Node v22.23.5에서 확인).
+  - Node.js 버전에 따라 `ExperimentalWarning: SQLite is an experimental feature`가 함께 나올 수 있습니다. 경고이며 서버는 계속 실행됩니다(리눅스 작업 환경 Node v22.23.5에서는 나왔고, Windows 실습 PC Node v24.22.3에서는 나오지 않았습니다).
 - 화면: 위쪽 메뉴 「보호 현황」「업무 앱」「보안 기록」이 보이면 정상입니다. 「다시 불러오기」 버튼으로 자료를 다시 조회합니다.
 
 ## 6. 종료와 재실행
@@ -219,7 +219,7 @@ flowchart LR
 
 ## 9. 확인한 기능과 미확인 기능
 
-확인 방법을 세 가지로 구분합니다. **코드 읽음**은 제공 코드와 학생 코드를 대조한 것, **모의 데이터**는 리눅스 작업 환경의 헤드리스 Chrome에서 학생 함수에 만든 입력을 넣어 본 것, **demo 실행**은 같은 환경에서 `node src/server.mjs --demo`를 켜고 실제 화면을 조작한 것입니다. Windows 실습 PC의 화면 확인과 실제 회사 시스템·AI 연결은 모두 미확인입니다.
+확인 방법을 세 가지로 구분합니다(새 폴더 재현 결과는 `docs/STUDENT_RELEASE_RECORD.md`). **코드 읽음**은 제공 코드와 학생 코드를 대조한 것, **모의 데이터**는 리눅스 작업 환경의 헤드리스 Chrome에서 학생 함수에 만든 입력을 넣어 본 것, **demo 실행**은 같은 환경에서 `node src/server.mjs --demo`를 켜고 실제 화면을 조작한 것입니다. Windows 실습 PC의 화면 확인과 실제 회사 시스템·AI 연결은 모두 미확인입니다.
 
 | 기능 | 코드 읽음 | 모의 데이터 | demo 실행 | 실제 계정·연결 |
 |---|---|---|---|---|
@@ -234,7 +234,7 @@ flowchart LR
 | 19 조치 상태 11종, 효과 관측 조건 | 확인 | 확인 | 지원 조치 없음 → 준비 버튼 0개 확인 | 미확인(집행기 미연결, 실제 집행 요청하지 않음) |
 | 20 조회 상태 5종, partial ID 유지, 버전 범위 거부 | 확인 | 확인 | not_configured 확인, 다시 조회 시 새 요청 확인 | 미확인(조회 대상·허용 목록 미준비) |
 | Windows 실습 PC에서 `tools/start-alekov.ps1` 실행 | 스크립트 읽음 | — | — | 미확인 |
-| Windows 실습 PC에서 `npm.cmd run demo` 화면 | — | — | 미확인 | 미확인 |
+| Windows 실습 PC에서 새 폴더 clone → `npm.cmd run check` → `npm.cmd run demo` → 종료 → `npm.cmd start` | — | — | 학생 진술로 확인(14·15·18·19단계 화면, 기본 미연결 화면) | 미확인 |
 
 ## 10. 오류별 확인 순서
 
@@ -247,6 +247,7 @@ flowchart LR
 | `npm.ps1 파일을 로드할 수 없습니다` | PowerShell 실행 정책 | — | `npm.cmd run …`으로 실행(정책 변경 없음) |
 | `포트 5189 를 다른 프로그램이 쓰고 있습니다` | 포트 충돌 | — | 그 프로그램은 두고 `-Port 5190`, 브라우저도 `:5190` |
 | `앱 폴더가 아닙니다` / `시작 틀 폴더가 아닙니다` | 실행 위치 오류 | 현재 폴더가 `on-client`인지 | `cd on-client` 후 다시 실행 |
+| `npm error code ENOENT … C:\Windows\System32\package.json` | 새 PowerShell 창이 `C:\WINDOWS\system32`에서 열려 `package.json`이 없는 곳에서 `npm.cmd` 실행(Windows 실습 PC에서 실제로 겪음) | 프롬프트의 현재 폴더 확인 | 앱 폴더로 이동(`cd <프로젝트 폴더>\on-client`) 후 다시 실행 |
 | 화면의 「연결 없음」「예제 자료」 | 기본 미연결(`disconnected`) 또는 `--demo` | 실행한 명령 확인 | 정상 상태이며 성공이 아닙니다. 실제 연결은 담당자 안내(`docs/SDP_HOST_CONNECTION.md`) |
 | 「…을(를) 불러오지 못했습니다: 로컬 서버에 연결할 수 없습니다 [코드 NETWORK_ERROR]」 | 서버 종료·통신 실패 | 서버 창이 켜져 있는지 | 서버를 다시 켜고 위쪽 「다시 불러오기」를 직접 누름(자동 재요청 없음) |
 | 「…(시간 초과)」, `TIMEOUT` | 10초 안에 응답 없음 | 서버 창 메시지 | 잠시 뒤 「다시 불러오기」 |
